@@ -2,13 +2,13 @@
 
 /*
  * Plugin Name: Query Loop Extended
- * Plugin URI: https://mark.honeychurch.org/query-loop-extended
- * Description: Extends the Query Loop block to allow for a much more extensive filtering and ordering.
- * Version: 1.0
- * Author: Mark Honeychurch
- * Author URI: https://mark.honeychurch.org
  * Text Domain: query-loop-extended
  * Domain Path: /languages
+ * Description: Extends the Query Loop block to allow for a much more extensive filtering and ordering.
+ * Version: 1.0
+ * Plugin URI: https://mark.honeychurch.org/query-loop-extended
+ * Author: Mark Honeychurch
+ * Author URI: https://mark.honeychurch.org
  * Requires at least: 5.8
  * License: GPL2
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
