@@ -1,4 +1,4 @@
-name: Tests
+name: Tests and Quality Checks
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Setup PHP
       uses: shivammathur/setup-php@v2
@@ -55,7 +55,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Setup PHP
       uses: shivammathur/setup-php@v2
@@ -81,7 +81,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Setup PHP
       uses: shivammathur/setup-php@v2
@@ -93,3 +93,25 @@ jobs:
 
     - name: Run security audit
       run: composer audit --format=json --no-interaction
+
+  wordpress-scanner:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: 8.1
+
+    - name: WordPress Scanner
+      uses: 10up/action-wordpress-scanner@v1
+      with:
+        plugin-slug: query-loop-extended
+        plugin-path: .
+        vulnerability-scan: true
+        syntax-check: true
+        virus-scan: true

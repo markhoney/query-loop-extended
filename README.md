@@ -25,6 +25,10 @@ A WordPress plugin that extends the Query Loop block to allow for much more exte
 - Composer
 - WordPress development environment
 
+```bash
+sudo apt install php composer php-xml nodejs
+```
+
 ### Setup
 
 1. Clone the repository
@@ -73,11 +77,40 @@ The test suite covers:
 
 ### Continuous Integration
 
-The plugin uses GitHub Actions for automated testing:
+The plugin uses GitHub Actions for automated testing and deployment:
+
+#### Testing Workflow (`.github/workflows/tests.yml`)
 - Runs tests on multiple PHP versions (7.4, 8.0, 8.1, 8.2)
 - Tests against different WordPress versions
 - Includes linting and security audits
 - Generates coverage reports
+- WordPress Scanner for vulnerability detection
+
+#### Deployment Workflow (`.github/workflows/wordpress-deploy.yml`)
+- **WordPress.org Plugin Build Zip Archive**: Creates distributable zip files
+- **WordPress.org Plugin Deploy**: Deploys to WordPress.org repository
+- **WordPress.org Plugin Asset Update**: Updates readme, screenshots, and assets
+
+#### Required Secrets
+
+For WordPress.org deployment, you need to set up these repository secrets:
+- `WP_ORG_USERNAME`: Your WordPress.org username
+- `WP_ORG_PASSWORD`: Your WordPress.org application password
+
+#### Deployment Triggers
+
+- **Automatic**: When you create a GitHub release
+- **Manual**: Use the "workflow_dispatch" trigger in GitHub Actions
+  - Full deployment (plugin + assets)
+  - Assets-only deployment (readme, screenshots, etc.)
+
+### WordPress.org Assets
+
+The plugin includes WordPress.org repository assets in the `.wordpress-org/` directory:
+- `readme.txt`: Plugin description and documentation
+- `banner-*.png`: Plugin banners (772x250 and 1544x500)
+- `icon-*.png`: Plugin icons (128x128 and 256x256)
+- `screenshot-*.png`: Plugin screenshots
 
 ## Usage
 

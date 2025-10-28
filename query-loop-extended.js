@@ -127,7 +127,7 @@
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match: value}}),
 					}),
 					wp.element.createElement(wp.components.TextControl, {
-						label: 'Posts from Pod Relationship Field',
+						label: 'Posts in Pod Relationship Field',
 						value: props.attributes.query.pod_relationship,
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, pod_relationship: value}}),
 					}),
