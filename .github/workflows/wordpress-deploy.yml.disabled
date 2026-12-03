@@ -1,0 +1,71 @@
+name: WordPress.org Deployment
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      deploy_type:
+        description: 'Type of deployment'
+        required: true
+        default: 'full'
+        type: choice
+        options:
+        - full
+        - assets-only
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.deploy_type == 'full')
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: 8.1
+
+    - name: WordPress.org Plugin Build Zip Archive
+      uses: 10up/action-wordpress-plugin-zip@v1
+      with:
+        plugin-slug: query-loop-extended
+        plugin-path: .
+        build-path: build
+
+    - name: Upload build artifact
+      uses: actions/upload-artifact@v3
+      with:
+        name: plugin-zip
+        path: build/*.zip
+
+    - name: Deploy to WordPress.org
+      uses: 10up/action-wordpress-plugin-deploy@v1
+      with:
+        plugin-slug: query-loop-extended
+        plugin-path: .
+        svn-username: ${{ secrets.WP_ORG_USERNAME }}
+        svn-password: ${{ secrets.WP_ORG_PASSWORD }}
+
+  deploy-assets-only:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.deploy_type == 'assets-only'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: 8.1
+
+    - name: Deploy plugin asset/readme updates
+      uses: 10up/action-wordpress-plugin-asset-update@v1
+      with:
+        plugin-slug: query-loop-extended
+        svn-username: ${{ secrets.WP_ORG_USERNAME }}
+        svn-password: ${{ secrets.WP_ORG_PASSWORD }}
+        assets-dir: .wordpress-org
