@@ -21,7 +21,7 @@ Features:
 * Sticky post modes (default, only sticky, exclude sticky)
 * Meta key/value filtering with comparator and value type controls
 * Length filtering and ordering for title, excerpt, and content
-* Array-based internal query rules for multi-order and multi-filter composition
+* Repeater-style rule builders for multi-order, meta filters, and length filters
 * Optional Pods relationship field support
 * Date-range filters relative to current date or current post dates
 * Ordering by standard options, views, and length-based orderings

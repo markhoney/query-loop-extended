@@ -165,23 +165,121 @@ function qle_add_meta_query_clause( $query, $clause ) {
  * @return array|object
  */
 function qle_apply_query_rules( $query, $post ) {
+	$author_intent = qle_query_get( $query, 'author_intent', 'include' );
+	if ( 'only' === $author_intent ) {
+		$author_intent = 'include';
+	}
+	if ( 'exclude' !== $author_intent ) {
+		$author_intent = 'include';
+	}
+	$author_value = qle_query_get( $query, 'author', '' );
+	if ( 'exclude' === $author_intent && '' !== $author_value && null !== $author_value ) {
+		$author_ids = array();
+		if ( is_array( $author_value ) ) {
+			$author_ids = $author_value;
+		} else {
+			$author_ids = explode( ',', (string) $author_value );
+		}
+		$author_ids = array_values( array_unique( array_filter( array_map( 'intval', $author_ids ) ) ) );
+		if ( ! empty( $author_ids ) ) {
+			$author_not_in = qle_query_get( $query, 'author__not_in', array() );
+			if ( ! is_array( $author_not_in ) ) {
+				$author_not_in = array();
+			}
+			$author_not_in = array_values( array_unique( array_merge( array_map( 'intval', $author_not_in ), $author_ids ) ) );
+			$query = qle_query_set( $query, 'author__not_in', $author_not_in );
+			$query = qle_query_set( $query, 'author', '' );
+		}
+	}
+
 	$relationship = qle_query_get( $query, 'relationship', '' );
+	$relationship_intent = qle_query_get( $query, 'relationship_intent', 'include' );
+	if ( 'exclude' !== $relationship_intent ) {
+		$relationship_intent = 'include';
+	}
 	switch ( $relationship ) {
 		case 'children':
-			$query = qle_query_set( $query, 'post_parent', $post->ID );
+			if ( 'exclude' === $relationship_intent ) {
+				$children_ids = get_posts(
+					array(
+						'fields'         => 'ids',
+						'post_type'      => qle_query_get( $query, 'post_type', qle_query_get( $query, 'postType', $post->post_type ) ),
+						'post_parent'    => $post->ID,
+						'post_status'    => 'publish',
+						'posts_per_page' => -1,
+					)
+				);
+				if ( ! empty( $children_ids ) ) {
+					$existing_not_in = qle_query_get( $query, 'post__not_in', array() );
+					if ( ! is_array( $existing_not_in ) ) {
+						$existing_not_in = array();
+					}
+					$query = qle_query_set( $query, 'post__not_in', array_values( array_unique( array_merge( $existing_not_in, array_map( 'intval', $children_ids ) ) ) ) );
+				}
+			} else {
+				$query = qle_query_set( $query, 'post_parent', $post->ID );
+			}
 			break;
 		case 'siblings':
 			$parent_id = wp_get_post_parent_id( $post->ID );
 			if ( $parent_id ) {
-				$query = qle_query_set( $query, 'post_parent', $parent_id );
+				if ( 'exclude' === $relationship_intent ) {
+					$sibling_ids = get_posts(
+						array(
+							'fields'         => 'ids',
+							'post_type'      => qle_query_get( $query, 'post_type', qle_query_get( $query, 'postType', $post->post_type ) ),
+							'post_parent'    => $parent_id,
+							'post_status'    => 'publish',
+							'posts_per_page' => -1,
+						)
+					);
+					if ( ! empty( $sibling_ids ) ) {
+						$existing_not_in = qle_query_get( $query, 'post__not_in', array() );
+						if ( ! is_array( $existing_not_in ) ) {
+							$existing_not_in = array();
+						}
+						$query = qle_query_set( $query, 'post__not_in', array_values( array_unique( array_merge( $existing_not_in, array_map( 'intval', $sibling_ids ) ) ) ) );
+					}
+				} else {
+					$query = qle_query_set( $query, 'post_parent', $parent_id );
+				}
 			}
 			break;
 		case 'parent':
 			$parent_id = wp_get_post_parent_id( $post->ID );
 			if ( $parent_id ) {
-				$query = qle_query_set( $query, 'post__in', array( $parent_id ) );
+				if ( 'exclude' === $relationship_intent ) {
+					$existing_not_in = qle_query_get( $query, 'post__not_in', array() );
+					if ( ! is_array( $existing_not_in ) ) {
+						$existing_not_in = array();
+					}
+					$existing_not_in[] = (int) $parent_id;
+					$query = qle_query_set( $query, 'post__not_in', array_values( array_unique( $existing_not_in ) ) );
+				} else {
+					$query = qle_query_set( $query, 'post__in', array( $parent_id ) );
+				}
 			}
 			break;
+	}
+
+	$keyword_search = qle_query_get( $query, 'search', qle_query_get( $query, 's', '' ) );
+	if ( is_string( $keyword_search ) ) {
+		$keyword_search = trim( $keyword_search );
+	} else {
+		$keyword_search = '';
+	}
+	$keyword_intent = qle_query_get( $query, 'keyword_intent', 'include' );
+	if ( 'exclude' !== $keyword_intent ) {
+		$keyword_intent = 'include';
+	}
+	if ( '' !== $keyword_search ) {
+		if ( 'exclude' === $keyword_intent ) {
+			$query = qle_query_set( $query, 'qle_keyword_exclude', $keyword_search );
+			$query = qle_query_set( $query, 'search', '' );
+			$query = qle_query_set( $query, 's', '' );
+		} else {
+			$query = qle_query_set( $query, 's', $keyword_search );
+		}
 	}
 
 	$match = qle_query_get( $query, 'match', '' );
@@ -478,7 +576,7 @@ function qle_apply_query_rules( $query, $post ) {
 	}
 
 	$normalized_order_rules = array();
-	$valid_order_fields = array( 'menu_order', 'title', 'date', 'modified', 'author', 'rand', 'comment_count', 'tags', 'views', 'title_length', 'excerpt_length', 'content_length' );
+	$valid_order_fields = array( 'menu_order', 'title', 'date', 'modified', 'author', 'rand', 'comment_count', 'tags', 'views', 'title_length', 'content_length' );
 	foreach ( $order_rules as $order_rule ) {
 		if ( ! is_array( $order_rule ) || empty( $order_rule['by'] ) ) {
 			continue;
@@ -537,7 +635,7 @@ function qle_filter_query_loop_vars( $query, $block ) {
 	if ( ! empty( $context_query ) ) {
 		$block_query = array_merge( $context_query, $block_query );
 	}
-	$qle_keys        = array( 'relationship', 'match', 'match_mode', 'match_intent', 'sticky_mode', 'meta_filter_key', 'meta_filter_compare', 'meta_filter_value', 'meta_filter_type', 'meta_filters', 'meta_filters_relation', 'length_field', 'length_min', 'length_max', 'length_filters', 'length_filters_relation', 'pod_relationship', 'exclude_current', 'date_unit', 'date_range', 'date_direction', 'date_relative', 'date_posts', 'orderBy', 'order_rules' );
+	$qle_keys        = array( 'author_intent', 'relationship', 'relationship_intent', 'match', 'match_mode', 'match_intent', 'keyword_intent', 'sticky_mode', 'meta_filter_key', 'meta_filter_compare', 'meta_filter_value', 'meta_filter_type', 'meta_filters', 'meta_filters_relation', 'length_field', 'length_min', 'length_max', 'length_filters', 'length_filters_relation', 'pod_relationship', 'exclude_current', 'date_unit', 'date_range', 'date_direction', 'date_relative', 'date_posts', 'orderBy', 'order_rules' );
 	$has_qle_args    = false;
 
 	foreach ( $qle_keys as $key ) {
@@ -591,10 +689,13 @@ function qle_filter_rest_query_vars( $args, $request ) {
 	}
 
 	$query_like = array(
+		'author_intent'  => $request->get_param( 'author_intent' ),
 		'relationship'    => $request->get_param( 'relationship' ),
+		'relationship_intent' => $request->get_param( 'relationship_intent' ),
 		'match'           => $request->get_param( 'match' ),
 		'match_mode'      => $request->get_param( 'match_mode' ),
 		'match_intent'    => $request->get_param( 'match_intent' ),
+		'keyword_intent'  => $request->get_param( 'keyword_intent' ),
 		'sticky_mode'     => $request->get_param( 'sticky_mode' ),
 		'meta_filter_key' => $request->get_param( 'meta_filter_key' ),
 		'meta_filter_compare' => $request->get_param( 'meta_filter_compare' ),
@@ -622,10 +723,13 @@ function qle_filter_rest_query_vars( $args, $request ) {
 	$merged = qle_apply_query_rules( $merged, $post );
 
 	unset(
+		$merged['author_intent'],
 		$merged['relationship'],
+		$merged['relationship_intent'],
 		$merged['match'],
 		$merged['match_mode'],
 		$merged['match_intent'],
+		$merged['keyword_intent'],
 		$merged['sticky_mode'],
 		$merged['meta_filter_key'],
 		$merged['meta_filter_compare'],
@@ -712,9 +816,6 @@ function qle_posts_orderby( $orderby, $query ) {
 				case 'title_length':
 					$order_sql_parts[] = "CHAR_LENGTH({$wpdb->posts}.post_title) {$dir}";
 					break;
-				case 'excerpt_length':
-					$order_sql_parts[] = "CHAR_LENGTH({$wpdb->posts}.post_excerpt) {$dir}";
-					break;
 				case 'content_length':
 					$order_sql_parts[] = "CHAR_LENGTH({$wpdb->posts}.post_content) {$dir}";
 					break;
@@ -772,6 +873,20 @@ function qle_posts_where( $where, $query ) {
 		$where .= ' AND (' . implode( " {$relation} ", $length_conditions ) . ')';
 	}
 
+	$keyword_exclude = $query->get( 'qle_keyword_exclude' );
+	if ( is_string( $keyword_exclude ) ) {
+		$keyword_exclude = trim( $keyword_exclude );
+		if ( '' !== $keyword_exclude ) {
+			$keyword_like = '%' . $wpdb->esc_like( $keyword_exclude ) . '%';
+			$where .= $wpdb->prepare(
+				" AND ({$wpdb->posts}.post_title NOT LIKE %s AND {$wpdb->posts}.post_excerpt NOT LIKE %s AND {$wpdb->posts}.post_content NOT LIKE %s)",
+				$keyword_like,
+				$keyword_like,
+				$keyword_like
+			);
+		}
+	}
+
 	return $where;
 }
 add_filter( 'posts_where', 'qle_posts_where', 10, 2 );
@@ -780,11 +895,14 @@ add_filter( 'posts_where', 'qle_posts_where', 10, 2 );
  * Enqueue editor script.
  */
 function qle_enqueue_block_editor_assets() {
+	$script_path = __DIR__ . '/query-loop-extended.js';
+	$script_version = file_exists( $script_path ) ? (string) filemtime( $script_path ) : '1.0';
+
 	wp_enqueue_script(
 		'query-loop-extended',
 		plugins_url( 'query-loop-extended.js', __FILE__ ),
-		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-hooks' ),
-		'1.0',
+		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-hooks', 'wp-data', 'wp-core-data' ),
+		$script_version,
 		true
 	);
 }
