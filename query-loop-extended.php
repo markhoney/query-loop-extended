@@ -30,7 +30,7 @@ apply_filters('query_loop_block_query_vars', function($query, $block) { // https
 				return $query;
 			}
 
-			// Filters to select which posts to show
+			// Filters to select which related posts to show
 
 			if ($query->relationship) {
 				switch ($query->relationship) {
@@ -91,6 +91,9 @@ apply_filters('query_loop_block_query_vars', function($query, $block) { // https
 					}
 				}
 			}
+
+			// Filters for including/excluding certain posts
+
 
 			// Inclusions/Exclusions for certain posts
 

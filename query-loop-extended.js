@@ -101,7 +101,7 @@
 			wp.element.createElement(BlockEdit, {key: "edit", ...props}),
 			wp.element.createElement(wp.blockEditor.InspectorControls, {}, [
 
-				// Filters to select which posts to show
+				// Filters to select what relationships posts should have to the current post
 
 				wp.element.createElement(wp.components.PanelBody, {title: 'Restrict to', initialOpen: false}, [
 					wp.element.createElement(wp.components.SelectControl, {
@@ -110,7 +110,7 @@
 							{label: 'None', value: ''},
 							{label: 'Siblings', value: 'siblings'},
 							{label: 'Children', value: 'children'},
-							{label: 'Parent', value: 'parent'},
+							{label: 'Parents', value: 'parent'},
 						],
 						value: props.attributes.query.relationship || '',
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, relationship: value}}),
@@ -130,6 +130,66 @@
 						label: 'Posts in Pod Relationship Field',
 						value: props.attributes.query.pod_relationship,
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, pod_relationship: value}}),
+					}),
+				]),
+
+				// Filters for including only certain posts
+
+				wp.element.createElement(wp.components.PanelBody, {title: 'Include Only', initialOpen: false}, [
+					/* wp.element.createElement(
+						wp.components.SelectControl, {
+							label: 'Inclusion',
+							options: [
+								{label: 'Include', value: 'include'},
+								{label: 'Exclude', value: 'exclude'},
+							],
+							value: props.attributes.query.include_inclusion || '',
+							onChange: (value) => props.setAttributes({query: {...props.attributes.query, include_negation: value}}),
+						}
+					), */
+					wp.element.createElement(wp.components.SelectControl, {
+						label: 'Attribute',
+						options: [
+							{label: 'None', value: ''},
+							{label: 'Title', value: 'title'},
+							{label: 'Content', value: 'content'},
+							{label: 'Excerpt', value: 'excerpt'},
+							{label: 'Slug', value: 'slug'},
+							{label: 'Author', value: 'author'},
+							{label: 'Date', value: 'date'},
+						],
+						value: props.attributes.query.include_attribute || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, include_attribute: value}}),
+					}),
+					wp.element.createElement(
+						wp.components.SelectControl, {
+							label: 'Negation',
+							options: [
+								{label: 'Is', value: 'is'},
+								{label: 'Is Not', value: 'not'},
+							],
+							value: props.attributes.query.include_negation || '',
+							onChange: (value) => props.setAttributes({query: {...props.attributes.query, include_negation: value}}),
+						}
+					),
+					wp.element.createElement(wp.components.SelectControl, {
+						label: 'Comparator',
+						options: [
+							{label: 'Equal to', value: 'equals'},
+							{label: 'Containing', value: 'contains'},
+							{label: 'Starting With', value: 'starts'},
+							{label: 'Ending With', value: 'ends'},
+							{label: 'Empty', value: 'empty'},
+							{label: 'Less Than', value: 'less'},
+							{label: 'Greater Than', value: 'greater'},
+						],
+						value: props.attributes.query.include_comparator || 'equals',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, include_comparator: value}}),
+					}),
+					wp.element.createElement(wp.components.TextControl, {
+						label: 'Value',
+						value: props.attributes.query.include_value || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, include_value: value}}),
 					}),
 				]),
 
