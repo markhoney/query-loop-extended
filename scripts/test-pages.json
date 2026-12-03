@@ -395,6 +395,35 @@
         }
       },
       {
+        "id": "match-tag-all",
+        "title": "Match: All Tags",
+        "description": "Expected posts sharing all tags from this post (excluding current).",
+        "expectedTitles": ["QLE Suite Alpha Red Blue"],
+        "query": {
+          "perPage": 20,
+          "pages": 0,
+          "offset": 0,
+          "postType": "post",
+          "order": "asc",
+          "orderBy": "title",
+          "author": "",
+          "search": "QLE Suite",
+          "exclude": [],
+          "sticky": "",
+          "inherit": false,
+          "relationship": "",
+          "match": "tag",
+          "match_mode": "all",
+          "pod_relationship": "",
+          "exclude_current": true,
+          "date_unit": "",
+          "date_range": 1,
+          "date_direction": "within",
+          "date_relative": "post",
+          "date_posts": "post_date"
+        }
+      },
+      {
         "id": "date-within-month",
         "title": "Date: Within 1 Month",
         "description": "Expected posts within one month before/after this post date (excluding current).",

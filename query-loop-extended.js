@@ -34,6 +34,16 @@
 				inherit: false,
 				relationship: '',
 				match: '',
+				match_mode: 'any',
+				match_intent: 'same',
+				sticky_mode: '',
+				meta_filter_key: '',
+				meta_filter_compare: '=',
+				meta_filter_value: '',
+				meta_filter_type: 'CHAR',
+				length_field: '',
+				length_min: '',
+				length_max: '',
 				pod_relationship: '',
 				exclude_current: true,
 				date_unit: 'month',
@@ -121,7 +131,7 @@
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, relationship: value}}),
 					}),
 					wp.element.createElement(wp.components.SelectControl, {
-						label: 'Posts with the Same',
+						label: 'Match By',
 						options: [
 							{label: 'None', value: ''},
 							{label: 'Author', value: 'author'},
@@ -131,10 +141,104 @@
 						value: props.attributes.query.match || '',
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match: value}}),
 					}),
+					(props.attributes.query.match ? wp.element.createElement(wp.components.SelectControl, {
+						label: 'Match Intent',
+						options: [
+							{label: 'Same', value: 'same'},
+							{label: 'Different', value: 'different'},
+						],
+						value: props.attributes.query.match_intent || 'same',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match_intent: value}}),
+					}) : null),
+					((props.attributes.query.match === 'category' || props.attributes.query.match === 'categories' || props.attributes.query.match === 'tag' || props.attributes.query.match === 'tags') ? wp.element.createElement(wp.components.SelectControl, {
+						label: 'Match Mode',
+						options: [
+							{label: 'Any', value: 'any'},
+							{label: 'All', value: 'all'},
+						],
+						value: props.attributes.query.match_mode || 'any',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match_mode: value}}),
+					}) : null),
+					wp.element.createElement(wp.components.SelectControl, {
+						label: 'Sticky Posts',
+						options: [
+							{label: 'Default', value: ''},
+							{label: 'Only Sticky', value: 'only'},
+							{label: 'Exclude Sticky', value: 'exclude'},
+						],
+						value: props.attributes.query.sticky_mode || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, sticky_mode: value}}),
+					}),
 					wp.element.createElement(wp.components.TextControl, {
 						label: 'Posts in Pod Relationship Field',
 						value: props.attributes.query.pod_relationship,
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, pod_relationship: value}}),
+					}),
+				]),
+
+				wp.element.createElement(wp.components.PanelBody, {title: 'Meta Filter', initialOpen: false}, [
+					wp.element.createElement(wp.components.TextControl, {
+						label: 'Meta Key',
+						value: props.attributes.query.meta_filter_key || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_key: value}}),
+					}),
+					wp.element.createElement(wp.components.SelectControl, {
+						label: 'Comparator',
+						options: [
+							{label: 'Equal (=)', value: '='},
+							{label: 'Not Equal (!=)', value: '!='},
+							{label: 'Greater Than (>)', value: '>'},
+							{label: 'Greater or Equal (>=)', value: '>='},
+							{label: 'Less Than (<)', value: '<'},
+							{label: 'Less or Equal (<=)', value: '<='},
+							{label: 'Contains (LIKE)', value: 'LIKE'},
+							{label: 'Does Not Contain (NOT LIKE)', value: 'NOT LIKE'},
+							{label: 'Exists', value: 'EXISTS'},
+							{label: 'Does Not Exist', value: 'NOT EXISTS'},
+						],
+						value: props.attributes.query.meta_filter_compare || '=',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_compare: value}}),
+					}),
+					wp.element.createElement(wp.components.SelectControl, {
+						label: 'Value Type',
+						options: [
+							{label: 'Text', value: 'CHAR'},
+							{label: 'Number', value: 'NUMERIC'},
+							{label: 'Date', value: 'DATE'},
+							{label: 'Date Time', value: 'DATETIME'},
+							{label: 'Time', value: 'TIME'},
+						],
+						value: props.attributes.query.meta_filter_type || 'CHAR',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_type: value}}),
+					}),
+					((props.attributes.query.meta_filter_compare === 'EXISTS' || props.attributes.query.meta_filter_compare === 'NOT EXISTS') ? null : wp.element.createElement(wp.components.TextControl, {
+						label: 'Meta Value',
+						value: props.attributes.query.meta_filter_value || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_value: value}}),
+					})),
+				]),
+
+				wp.element.createElement(wp.components.PanelBody, {title: 'Length Filter', initialOpen: false}, [
+					wp.element.createElement(wp.components.SelectControl, {
+						label: 'Length Field',
+						options: [
+							{label: 'None', value: ''},
+							{label: 'Title', value: 'title'},
+							{label: 'Excerpt', value: 'excerpt'},
+							{label: 'Content', value: 'content'},
+						],
+						value: props.attributes.query.length_field || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, length_field: value}}),
+					}),
+					wp.element.createElement(wp.components.TextControl, {
+						label: 'Minimum Length (characters)',
+						value: props.attributes.query.length_min || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, length_min: value}}),
+					}),
+					wp.element.createElement(wp.components.TextControl, {
+						label: 'Maximum Length (characters)',
+						value: props.attributes.query.length_max || '',
+						onChange: (value) => props.setAttributes({query: {...props.attributes.query, length_max: value}}),
 					}),
 				]),
 
@@ -278,6 +382,9 @@
 							{label: 'Comment Count', value: 'comment_count'},
 							{label: 'Matching Tags', value: 'tags'},
 							{label: 'Views', value: 'views'},
+							{label: 'Title Length', value: 'title_length'},
+							{label: 'Excerpt Length', value: 'excerpt_length'},
+							{label: 'Content Length', value: 'content_length'},
 						],
 						value: props.attributes.query.orderBy || 'date',
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, orderBy: value}}),

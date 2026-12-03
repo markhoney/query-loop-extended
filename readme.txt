@@ -17,10 +17,13 @@ Query Loop Extended adds a custom variation of the core Query Loop block so you 
 Features:
 
 * Relationship filters (children, siblings, parent)
-* Matching filters (author, category, tag)
+* Matching filters (author, category, tag) with Same/Different intent and Any/All matching for category and tag
+* Sticky post modes (default, only sticky, exclude sticky)
+* Meta key/value filtering with comparator and value type controls
+* Length filtering and ordering for title, excerpt, and content
 * Optional Pods relationship field support
 * Date-range filters relative to current date or current post dates
-* Ordering by standard options plus views
+* Ordering by standard options, views, and length-based orderings
 * Option to exclude the current post
 
 == Installation ==
