@@ -77,6 +77,27 @@ function qle_query_set( $query, $key, $value ) {
 }
 
 /**
+ * Normalize query value to array when possible.
+ *
+ * @param mixed $value Query value.
+ * @return array
+ */
+function qle_normalize_array_value( $value ) {
+	if ( is_array( $value ) ) {
+		return $value;
+	}
+
+	if ( is_string( $value ) ) {
+		$decoded = json_decode( $value, true );
+		if ( is_array( $decoded ) ) {
+			return $decoded;
+		}
+	}
+
+	return array();
+}
+
+/**
  * Append a clause to tax_query while preserving existing clauses.
  *
  * @param array|object $query Query vars.
@@ -284,50 +305,95 @@ function qle_apply_query_rules( $query, $post ) {
 	if ( is_string( $meta_key ) ) {
 		$meta_key = trim( $meta_key );
 	}
-	if ( ! empty( $meta_key ) ) {
-		$meta_compare = strtoupper( (string) qle_query_get( $query, 'meta_filter_compare', '=' ) );
-		$valid_compares = array( '=', '!=', '>', '>=', '<', '<=', 'LIKE', 'NOT LIKE', 'EXISTS', 'NOT EXISTS' );
-		if ( ! in_array( $meta_compare, $valid_compares, true ) ) {
-			$meta_compare = '=';
-		}
-
-		$meta_type = strtoupper( (string) qle_query_get( $query, 'meta_filter_type', 'CHAR' ) );
-		$valid_types = array( 'CHAR', 'NUMERIC', 'DATE', 'DATETIME', 'TIME' );
-		if ( ! in_array( $meta_type, $valid_types, true ) ) {
-			$meta_type = 'CHAR';
-		}
-
-		$meta_clause = array(
+	$valid_compares = array( '=', '!=', '>', '>=', '<', '<=', 'LIKE', 'NOT LIKE', 'EXISTS', 'NOT EXISTS' );
+	$valid_types = array( 'CHAR', 'NUMERIC', 'DATE', 'DATETIME', 'TIME' );
+	$meta_filters = qle_normalize_array_value( qle_query_get( $query, 'meta_filters', array() ) );
+	if ( empty( $meta_filters ) && ! empty( $meta_key ) ) {
+		$meta_filters[] = array(
 			'key'     => $meta_key,
-			'compare' => $meta_compare,
-			'type'    => $meta_type,
+			'compare' => qle_query_get( $query, 'meta_filter_compare', '=' ),
+			'type'    => qle_query_get( $query, 'meta_filter_type', 'CHAR' ),
+			'value'   => qle_query_get( $query, 'meta_filter_value', '' ),
 		);
-
-		if ( ! in_array( $meta_compare, array( 'EXISTS', 'NOT EXISTS' ), true ) ) {
-			$meta_clause['value'] = (string) qle_query_get( $query, 'meta_filter_value', '' );
-		}
-
-		$query = qle_add_meta_query_clause( $query, $meta_clause );
 	}
 
-	$length_field = qle_query_get( $query, 'length_field', '' );
+	$normalized_meta_filters = array();
+	foreach ( $meta_filters as $meta_filter ) {
+		if ( ! is_array( $meta_filter ) ) {
+			continue;
+		}
+
+		$filter_key = isset( $meta_filter['key'] ) ? trim( (string) $meta_filter['key'] ) : '';
+		if ( '' === $filter_key ) {
+			continue;
+		}
+
+		$filter_compare = isset( $meta_filter['compare'] ) ? strtoupper( (string) $meta_filter['compare'] ) : '=';
+		if ( ! in_array( $filter_compare, $valid_compares, true ) ) {
+			$filter_compare = '=';
+		}
+
+		$filter_type = isset( $meta_filter['type'] ) ? strtoupper( (string) $meta_filter['type'] ) : 'CHAR';
+		if ( ! in_array( $filter_type, $valid_types, true ) ) {
+			$filter_type = 'CHAR';
+		}
+
+		$normalized_clause = array(
+			'key'     => $filter_key,
+			'compare' => $filter_compare,
+			'type'    => $filter_type,
+		);
+		if ( ! in_array( $filter_compare, array( 'EXISTS', 'NOT EXISTS' ), true ) ) {
+			$normalized_clause['value'] = isset( $meta_filter['value'] ) ? (string) $meta_filter['value'] : '';
+		}
+		$normalized_meta_filters[] = $normalized_clause;
+		$query = qle_add_meta_query_clause( $query, $normalized_clause );
+	}
+	if ( ! empty( $normalized_meta_filters ) ) {
+		$query = qle_query_set( $query, 'qle_meta_filters', $normalized_meta_filters );
+	}
+
 	$valid_length_fields = array(
 		'title'   => 'post_title',
 		'excerpt' => 'post_excerpt',
 		'content' => 'post_content',
 	);
-	if ( isset( $valid_length_fields[ $length_field ] ) ) {
-		$query = qle_query_set( $query, 'qle_length_field', $valid_length_fields[ $length_field ] );
+	$length_filters = qle_normalize_array_value( qle_query_get( $query, 'length_filters', array() ) );
+	$length_field = qle_query_get( $query, 'length_field', '' );
+	$length_min = qle_query_get( $query, 'length_min', '' );
+	$length_max = qle_query_get( $query, 'length_max', '' );
+	if ( empty( $length_filters ) && isset( $valid_length_fields[ $length_field ] ) ) {
+		$length_filters[] = array(
+			'field' => $length_field,
+			'min'   => $length_min,
+			'max'   => $length_max,
+		);
+	}
 
-		$length_min = qle_query_get( $query, 'length_min', '' );
-		if ( '' !== $length_min && null !== $length_min ) {
-			$query = qle_query_set( $query, 'qle_length_min', max( 0, absint( $length_min ) ) );
+	$normalized_length_filters = array();
+	foreach ( $length_filters as $length_filter ) {
+		if ( ! is_array( $length_filter ) || ! isset( $length_filter['field'] ) ) {
+			continue;
 		}
-
-		$length_max = qle_query_get( $query, 'length_max', '' );
-		if ( '' !== $length_max && null !== $length_max ) {
-			$query = qle_query_set( $query, 'qle_length_max', max( 0, absint( $length_max ) ) );
+		$field_key = (string) $length_filter['field'];
+		if ( ! isset( $valid_length_fields[ $field_key ] ) ) {
+			continue;
 		}
+		$min_value = isset( $length_filter['min'] ) && '' !== $length_filter['min'] && null !== $length_filter['min'] ? max( 0, absint( $length_filter['min'] ) ) : null;
+		$max_value = isset( $length_filter['max'] ) && '' !== $length_filter['max'] && null !== $length_filter['max'] ? max( 0, absint( $length_filter['max'] ) ) : null;
+		if ( null === $min_value && null === $max_value ) {
+			continue;
+		}
+		$normalized_length_filters[] = array(
+			'column' => $valid_length_fields[ $field_key ],
+			'min'    => $min_value,
+			'max'    => $max_value,
+		);
+	}
+	if ( ! empty( $normalized_length_filters ) ) {
+		$query = qle_query_set( $query, 'qle_length_filters', $normalized_length_filters );
+		$length_relation = strtoupper( (string) qle_query_get( $query, 'length_filters_relation', 'AND' ) );
+		$query = qle_query_set( $query, 'qle_length_filters_relation', 'OR' === $length_relation ? 'OR' : 'AND' );
 	}
 
 	$pod_relationship = qle_query_get( $query, 'pod_relationship', '' );
@@ -400,18 +466,38 @@ function qle_apply_query_rules( $query, $post ) {
 		}
 	}
 
-	$order_by = qle_query_get( $query, 'orderBy', '' );
-	if ( 'views' === $order_by ) {
-		$query = qle_query_set( $query, 'meta_key', 'views_count' );
-		$query = qle_query_set( $query, 'orderby', 'meta_value_num' );
-	} elseif ( 'tags' === $order_by ) {
-		$query = qle_query_set( $query, 'qle_order_by_tags', true );
-	} elseif ( 'title_length' === $order_by ) {
-		$query = qle_query_set( $query, 'qle_order_by_length', 'post_title' );
-	} elseif ( 'excerpt_length' === $order_by ) {
-		$query = qle_query_set( $query, 'qle_order_by_length', 'post_excerpt' );
-	} elseif ( 'content_length' === $order_by ) {
-		$query = qle_query_set( $query, 'qle_order_by_length', 'post_content' );
+	$order_rules = qle_normalize_array_value( qle_query_get( $query, 'order_rules', array() ) );
+	if ( empty( $order_rules ) ) {
+		$order_by = (string) qle_query_get( $query, 'orderBy', '' );
+		if ( '' !== $order_by ) {
+			$order_rules[] = array(
+				'by'  => $order_by,
+				'dir' => (string) qle_query_get( $query, 'order', 'desc' ),
+			);
+		}
+	}
+
+	$normalized_order_rules = array();
+	$valid_order_fields = array( 'menu_order', 'title', 'date', 'modified', 'author', 'rand', 'comment_count', 'tags', 'views', 'title_length', 'excerpt_length', 'content_length' );
+	foreach ( $order_rules as $order_rule ) {
+		if ( ! is_array( $order_rule ) || empty( $order_rule['by'] ) ) {
+			continue;
+		}
+		$by = (string) $order_rule['by'];
+		if ( ! in_array( $by, $valid_order_fields, true ) ) {
+			continue;
+		}
+		$dir = isset( $order_rule['dir'] ) ? strtoupper( (string) $order_rule['dir'] ) : 'DESC';
+		if ( ! in_array( $dir, array( 'ASC', 'DESC' ), true ) ) {
+			$dir = 'DESC';
+		}
+		$normalized_order_rules[] = array(
+			'by'  => $by,
+			'dir' => $dir,
+		);
+	}
+	if ( ! empty( $normalized_order_rules ) ) {
+		$query = qle_query_set( $query, 'qle_order_rules', $normalized_order_rules );
 	}
 
 	return $query;
@@ -451,7 +537,7 @@ function qle_filter_query_loop_vars( $query, $block ) {
 	if ( ! empty( $context_query ) ) {
 		$block_query = array_merge( $context_query, $block_query );
 	}
-	$qle_keys        = array( 'relationship', 'match', 'match_mode', 'match_intent', 'sticky_mode', 'meta_filter_key', 'meta_filter_compare', 'meta_filter_value', 'meta_filter_type', 'length_field', 'length_min', 'length_max', 'pod_relationship', 'exclude_current', 'date_unit', 'date_range', 'date_direction', 'date_relative', 'date_posts', 'orderBy' );
+	$qle_keys        = array( 'relationship', 'match', 'match_mode', 'match_intent', 'sticky_mode', 'meta_filter_key', 'meta_filter_compare', 'meta_filter_value', 'meta_filter_type', 'meta_filters', 'meta_filters_relation', 'length_field', 'length_min', 'length_max', 'length_filters', 'length_filters_relation', 'pod_relationship', 'exclude_current', 'date_unit', 'date_range', 'date_direction', 'date_relative', 'date_posts', 'orderBy', 'order_rules' );
 	$has_qle_args    = false;
 
 	foreach ( $qle_keys as $key ) {
@@ -514,9 +600,13 @@ function qle_filter_rest_query_vars( $args, $request ) {
 		'meta_filter_compare' => $request->get_param( 'meta_filter_compare' ),
 		'meta_filter_value' => $request->get_param( 'meta_filter_value' ),
 		'meta_filter_type' => $request->get_param( 'meta_filter_type' ),
+		'meta_filters'   => $request->get_param( 'meta_filters' ),
+		'meta_filters_relation' => $request->get_param( 'meta_filters_relation' ),
 		'length_field'    => $request->get_param( 'length_field' ),
 		'length_min'      => $request->get_param( 'length_min' ),
 		'length_max'      => $request->get_param( 'length_max' ),
+		'length_filters'  => $request->get_param( 'length_filters' ),
+		'length_filters_relation' => $request->get_param( 'length_filters_relation' ),
 		'pod_relationship'=> $request->get_param( 'pod_relationship' ),
 		'exclude_current' => $request->get_param( 'exclude_current' ),
 		'date_unit'       => $request->get_param( 'date_unit' ),
@@ -525,6 +615,7 @@ function qle_filter_rest_query_vars( $args, $request ) {
 		'date_relative'   => $request->get_param( 'date_relative' ),
 		'date_posts'      => $request->get_param( 'date_posts' ),
 		'orderBy'         => $request->get_param( 'orderBy' ),
+		'order_rules'     => $request->get_param( 'order_rules' ),
 	);
 
 	$merged = array_merge( $args, $query_like );
@@ -540,16 +631,21 @@ function qle_filter_rest_query_vars( $args, $request ) {
 		$merged['meta_filter_compare'],
 		$merged['meta_filter_value'],
 		$merged['meta_filter_type'],
+		$merged['meta_filters'],
+		$merged['meta_filters_relation'],
 		$merged['length_field'],
 		$merged['length_min'],
 		$merged['length_max'],
+		$merged['length_filters'],
+		$merged['length_filters_relation'],
 		$merged['pod_relationship'],
 		$merged['exclude_current'],
 		$merged['date_unit'],
 		$merged['date_range'],
 		$merged['date_direction'],
 		$merged['date_relative'],
-		$merged['date_posts']
+		$merged['date_posts'],
+		$merged['order_rules']
 	);
 
 	return $merged;
@@ -576,17 +672,58 @@ add_action( 'wp_loaded', 'qle_register_rest_filters', 20 );
 function qle_posts_orderby( $orderby, $query ) {
 	global $wpdb;
 
-	$length_column = $query->get( 'qle_order_by_length' );
-	if ( $length_column && in_array( $length_column, array( 'post_title', 'post_excerpt', 'post_content' ), true ) ) {
-		$order = strtoupper( (string) $query->get( 'order' ) );
-		if ( ! in_array( $order, array( 'ASC', 'DESC' ), true ) ) {
-			$order = 'DESC';
+	$order_rules = $query->get( 'qle_order_rules' );
+	if ( is_array( $order_rules ) && ! empty( $order_rules ) ) {
+		$order_sql_parts = array();
+		foreach ( $order_rules as $rule ) {
+			if ( ! is_array( $rule ) || empty( $rule['by'] ) ) {
+				continue;
+			}
+			$by = $rule['by'];
+			$dir = isset( $rule['dir'] ) && in_array( $rule['dir'], array( 'ASC', 'DESC' ), true ) ? $rule['dir'] : 'DESC';
+			switch ( $by ) {
+				case 'menu_order':
+					$order_sql_parts[] = "{$wpdb->posts}.menu_order {$dir}";
+					break;
+				case 'title':
+					$order_sql_parts[] = "{$wpdb->posts}.post_title {$dir}";
+					break;
+				case 'date':
+					$order_sql_parts[] = "{$wpdb->posts}.post_date {$dir}";
+					break;
+				case 'modified':
+					$order_sql_parts[] = "{$wpdb->posts}.post_modified {$dir}";
+					break;
+				case 'author':
+					$order_sql_parts[] = "{$wpdb->posts}.post_author {$dir}";
+					break;
+				case 'rand':
+					$order_sql_parts[] = 'RAND()';
+					break;
+				case 'comment_count':
+					$order_sql_parts[] = "{$wpdb->posts}.comment_count {$dir}";
+					break;
+				case 'tags':
+					$order_sql_parts[] = "(SELECT COUNT(*) FROM {$wpdb->term_relationships} qle_tr WHERE qle_tr.object_id = {$wpdb->posts}.ID) {$dir}";
+					break;
+				case 'views':
+					$order_sql_parts[] = "(SELECT CAST(qle_pm.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} qle_pm WHERE qle_pm.post_id = {$wpdb->posts}.ID AND qle_pm.meta_key = 'views_count' LIMIT 1) {$dir}";
+					break;
+				case 'title_length':
+					$order_sql_parts[] = "CHAR_LENGTH({$wpdb->posts}.post_title) {$dir}";
+					break;
+				case 'excerpt_length':
+					$order_sql_parts[] = "CHAR_LENGTH({$wpdb->posts}.post_excerpt) {$dir}";
+					break;
+				case 'content_length':
+					$order_sql_parts[] = "CHAR_LENGTH({$wpdb->posts}.post_content) {$dir}";
+					break;
+			}
 		}
-		return "CHAR_LENGTH({$wpdb->posts}.{$length_column}) {$order}, {$wpdb->posts}.ID {$order}";
-	}
 
-	if ( $query->get( 'qle_order_by_tags' ) ) {
-		return "COUNT({$wpdb->term_relationships}.object_id) DESC";
+		if ( ! empty( $order_sql_parts ) ) {
+			return implode( ', ', $order_sql_parts );
+		}
 	}
 
 	return $orderby;
@@ -603,19 +740,36 @@ add_filter( 'posts_orderby', 'qle_posts_orderby', 10, 2 );
 function qle_posts_where( $where, $query ) {
 	global $wpdb;
 
-	$length_column = $query->get( 'qle_length_field' );
-	if ( ! $length_column || ! in_array( $length_column, array( 'post_title', 'post_excerpt', 'post_content' ), true ) ) {
-		return $where;
+	$length_filters = $query->get( 'qle_length_filters' );
+	$length_conditions = array();
+	if ( is_array( $length_filters ) ) {
+		foreach ( $length_filters as $length_filter ) {
+			if ( ! is_array( $length_filter ) || empty( $length_filter['column'] ) ) {
+				continue;
+			}
+			$length_column = $length_filter['column'];
+			if ( ! in_array( $length_column, array( 'post_title', 'post_excerpt', 'post_content' ), true ) ) {
+				continue;
+			}
+			$clause_parts = array();
+			if ( isset( $length_filter['min'] ) && null !== $length_filter['min'] && '' !== $length_filter['min'] ) {
+				$clause_parts[] = $wpdb->prepare( "CHAR_LENGTH({$wpdb->posts}.{$length_column}) >= %d", (int) $length_filter['min'] );
+			}
+			if ( isset( $length_filter['max'] ) && null !== $length_filter['max'] && '' !== $length_filter['max'] ) {
+				$clause_parts[] = $wpdb->prepare( "CHAR_LENGTH({$wpdb->posts}.{$length_column}) <= %d", (int) $length_filter['max'] );
+			}
+			if ( ! empty( $clause_parts ) ) {
+				$length_conditions[] = '(' . implode( ' AND ', $clause_parts ) . ')';
+			}
+		}
 	}
 
-	$length_min = $query->get( 'qle_length_min', null );
-	$length_max = $query->get( 'qle_length_max', null );
-
-	if ( null !== $length_min && '' !== $length_min ) {
-		$where .= $wpdb->prepare( " AND CHAR_LENGTH({$wpdb->posts}.{$length_column}) >= %d", (int) $length_min );
-	}
-	if ( null !== $length_max && '' !== $length_max ) {
-		$where .= $wpdb->prepare( " AND CHAR_LENGTH({$wpdb->posts}.{$length_column}) <= %d", (int) $length_max );
+	if ( ! empty( $length_conditions ) ) {
+		$relation = strtoupper( (string) $query->get( 'qle_length_filters_relation', 'AND' ) );
+		if ( 'OR' !== $relation ) {
+			$relation = 'AND';
+		}
+		$where .= ' AND (' . implode( " {$relation} ", $length_conditions ) . ')';
 	}
 
 	return $where;

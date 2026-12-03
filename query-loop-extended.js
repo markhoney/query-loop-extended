@@ -44,6 +44,11 @@
 				length_field: '',
 				length_min: '',
 				length_max: '',
+				order_rules: [],
+				meta_filters: [],
+				meta_filters_relation: 'AND',
+				length_filters: [],
+				length_filters_relation: 'AND',
 				pod_relationship: '',
 				exclude_current: true,
 				date_unit: 'month',
@@ -109,8 +114,48 @@
 		const editorStore = wp.data && wp.data.select ? wp.data.select('core/editor') : null;
 		const currentPostId = editorStore && editorStore.getCurrentPostId ? editorStore.getCurrentPostId() : null;
 		const currentQuery = props.attributes.query || {};
+		const buildDerivedArrays = (query) => {
+			const nextQuery = {...query};
+			const orderBy = nextQuery.orderBy || '';
+			nextQuery.order_rules = orderBy ? [{by: orderBy, dir: (nextQuery.order || 'desc')}] : [];
+
+			const metaKey = (nextQuery.meta_filter_key || '').trim();
+			if (metaKey) {
+				nextQuery.meta_filters_relation = 'AND';
+				nextQuery.meta_filters = [{
+					key: metaKey,
+					compare: nextQuery.meta_filter_compare || '=',
+					type: nextQuery.meta_filter_type || 'CHAR',
+					value: nextQuery.meta_filter_value || '',
+				}];
+			} else {
+				nextQuery.meta_filters_relation = 'AND';
+				nextQuery.meta_filters = [];
+			}
+
+			const lengthField = nextQuery.length_field || '';
+			const lengthMin = nextQuery.length_min ?? '';
+			const lengthMax = nextQuery.length_max ?? '';
+			if (lengthField && (lengthMin !== '' || lengthMax !== '')) {
+				nextQuery.length_filters_relation = 'AND';
+				nextQuery.length_filters = [{
+					field: lengthField,
+					min: lengthMin,
+					max: lengthMax,
+				}];
+			} else {
+				nextQuery.length_filters_relation = 'AND';
+				nextQuery.length_filters = [];
+			}
+
+			return nextQuery;
+		};
+		const setQuery = (patch) => {
+			const nextQuery = buildDerivedArrays({...props.attributes.query, ...patch});
+			props.setAttributes({query: nextQuery});
+		};
 		if (currentPostId && currentQuery.post_id !== currentPostId) {
-			props.setAttributes({query: {...currentQuery, post_id: currentPostId}});
+			props.setAttributes({query: buildDerivedArrays({...currentQuery, post_id: currentPostId})});
 		}
 		return wp.element.createElement(wp.element.Fragment, {}, [
 			wp.element.createElement(BlockEdit, {key: "edit", ...props}),
@@ -139,7 +184,7 @@
 							{label: 'Tags', value: 'tag'},
 						],
 						value: props.attributes.query.match || '',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match: value}}),
+						onChange: (value) => setQuery({match: value}),
 					}),
 					(props.attributes.query.match ? wp.element.createElement(wp.components.SelectControl, {
 						label: 'Match Intent',
@@ -148,7 +193,7 @@
 							{label: 'Different', value: 'different'},
 						],
 						value: props.attributes.query.match_intent || 'same',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match_intent: value}}),
+						onChange: (value) => setQuery({match_intent: value}),
 					}) : null),
 					((props.attributes.query.match === 'category' || props.attributes.query.match === 'categories' || props.attributes.query.match === 'tag' || props.attributes.query.match === 'tags') ? wp.element.createElement(wp.components.SelectControl, {
 						label: 'Match Mode',
@@ -157,7 +202,7 @@
 							{label: 'All', value: 'all'},
 						],
 						value: props.attributes.query.match_mode || 'any',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match_mode: value}}),
+						onChange: (value) => setQuery({match_mode: value}),
 					}) : null),
 					wp.element.createElement(wp.components.SelectControl, {
 						label: 'Sticky Posts',
@@ -167,7 +212,7 @@
 							{label: 'Exclude Sticky', value: 'exclude'},
 						],
 						value: props.attributes.query.sticky_mode || '',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, sticky_mode: value}}),
+						onChange: (value) => setQuery({sticky_mode: value}),
 					}),
 					wp.element.createElement(wp.components.TextControl, {
 						label: 'Posts in Pod Relationship Field',
@@ -180,7 +225,7 @@
 					wp.element.createElement(wp.components.TextControl, {
 						label: 'Meta Key',
 						value: props.attributes.query.meta_filter_key || '',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_key: value}}),
+						onChange: (value) => setQuery({meta_filter_key: value}),
 					}),
 					wp.element.createElement(wp.components.SelectControl, {
 						label: 'Comparator',
@@ -197,7 +242,7 @@
 							{label: 'Does Not Exist', value: 'NOT EXISTS'},
 						],
 						value: props.attributes.query.meta_filter_compare || '=',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_compare: value}}),
+						onChange: (value) => setQuery({meta_filter_compare: value}),
 					}),
 					wp.element.createElement(wp.components.SelectControl, {
 						label: 'Value Type',
@@ -209,12 +254,12 @@
 							{label: 'Time', value: 'TIME'},
 						],
 						value: props.attributes.query.meta_filter_type || 'CHAR',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_type: value}}),
+						onChange: (value) => setQuery({meta_filter_type: value}),
 					}),
 					((props.attributes.query.meta_filter_compare === 'EXISTS' || props.attributes.query.meta_filter_compare === 'NOT EXISTS') ? null : wp.element.createElement(wp.components.TextControl, {
 						label: 'Meta Value',
 						value: props.attributes.query.meta_filter_value || '',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, meta_filter_value: value}}),
+						onChange: (value) => setQuery({meta_filter_value: value}),
 					})),
 				]),
 
@@ -228,17 +273,17 @@
 							{label: 'Content', value: 'content'},
 						],
 						value: props.attributes.query.length_field || '',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, length_field: value}}),
+						onChange: (value) => setQuery({length_field: value}),
 					}),
 					wp.element.createElement(wp.components.TextControl, {
 						label: 'Minimum Length (characters)',
 						value: props.attributes.query.length_min || '',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, length_min: value}}),
+						onChange: (value) => setQuery({length_min: value}),
 					}),
 					wp.element.createElement(wp.components.TextControl, {
 						label: 'Maximum Length (characters)',
 						value: props.attributes.query.length_max || '',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, length_max: value}}),
+						onChange: (value) => setQuery({length_max: value}),
 					}),
 				]),
 
@@ -387,7 +432,7 @@
 							{label: 'Content Length', value: 'content_length'},
 						],
 						value: props.attributes.query.orderBy || 'date',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, orderBy: value}}),
+						onChange: (value) => setQuery({orderBy: value}),
 					}),
 					wp.element.createElement(wp.components.SelectControl, {
 						label: 'Order Direction',
@@ -396,7 +441,7 @@
 							{label: 'Descending', value: 'desc'},
 						],
 						value: props.attributes.query.order || 'desc',
-						onChange: (value) => props.setAttributes({query: {...props.attributes.query, order: value}}),
+						onChange: (value) => setQuery({order: value}),
 					}),
 				]),
 			]),
