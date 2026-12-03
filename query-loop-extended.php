@@ -1,384 +1,392 @@
 <?php
-
 /*
  * Plugin Name: Query Loop Extended
  * Text Domain: query-loop-extended
  * Domain Path: /languages
- * Description: Extends the Query Loop block to allow for a much more extensive filtering and ordering.
+ * Description: Extends the Query Loop block with extra filtering and ordering controls.
  * Version: 1.0
  * Plugin URI: https://mark.honeychurch.org/query-loop-extended
  * Author: Mark Honeychurch
  * Author URI: https://mark.honeychurch.org
  * Requires at least: 5.8
+ * Requires PHP: 7.4
  * License: GPL2
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
 
-$namespace = 'honeychurch/query-loop-extended';
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
+define( 'QLE_NAMESPACE', 'honeychurch/query-loop-extended' );
+$GLOBALS['namespace'] = QLE_NAMESPACE;
 
-// Frontend query block query, using WP_Query
+/**
+ * Get a query value from either an array or query-like object.
+ *
+ * @param array|object $query Query args.
+ * @param string       $key   Query key.
+ * @param mixed        $default Default value.
+ * @return mixed
+ */
+function qle_query_get( $query, $key, $default = null ) {
+	if ( is_array( $query ) ) {
+		return array_key_exists( $key, $query ) ? $query[ $key ] : $default;
+	}
 
-apply_filters('query_loop_block_query_vars', function($query, $block) { // https://developer.wordpress.org/reference/classes/wp_query/
-	if ($block['attrs']['namespace'] === $namespace) {
-		add_filter('query_loop_block_query_vars', function($query) {
-
-			$post = get_post(get_the_ID());
-
-			// Ensure we have a valid post
-			if (!$post) {
-				return $query;
+	if ( is_object( $query ) ) {
+		if ( method_exists( $query, 'get' ) ) {
+			$value = $query->get( $key );
+			if ( null !== $value ) {
+				return $value;
 			}
+		}
 
-			// Filters to select which related posts to show
+		if ( property_exists( $query, $key ) ) {
+			return $query->{$key};
+		}
+	}
 
-			if ($query->relationship) {
-				switch ($query->relationship) {
-					case 'children':
-						$query->set('post_parent', $post->ID);
-						break;
-					case 'siblings':
-						$parent_id = wp_get_post_parent_id($post->ID);
-						if ($parent_id) {
-							$query->set('post_parent', $parent_id);
-						}
-						break;
-					case 'parent':
-						$parent_id = wp_get_post_parent_id($post->ID);
-						if ($parent_id) {
-							$query->set('post__in', [$parent_id]);
-						}
-						break;
-				}
-			}
-			if ($query->match) {
-				switch ($query->match) {
-					case 'author':
-						$query->set('author', $post->post_author);
-						break;
-					case 'category':
-						$categories = wp_get_post_categories($post->ID);
-						if (!empty($categories)) {
-							$query->set('category__in', $categories);
-						}
-						break;
-					case 'tag':
-						$tags = wp_get_post_tags($post->ID);
-						if (!empty($tags)) {
-							$tag_ids = wp_list_pluck($tags, 'term_id');
-							$query->set('tag__in', $tag_ids);
-						}
-						break;
-				}
-			}
+	return $default;
+}
 
-			if ($query->pod_relationship) {
-				if (function_exists('pods')) {
-					$pod = pods($post->post_type, $post->ID, true);
-					if ($pod && $pod->valid()) {
-						$related = $pod->field($query->pod_relationship);
-						if ($related && is_array($related)) {
-							$ids = [];
-							foreach ($related as $item) {
-								if (isset($item['ID'])) {
-									$ids[] = $item['ID'];
-								}
-							}
-							if (!empty($ids)) {
-								$query->set('post__in', $ids);
-							}
-						}
-					}
-				}
-			}
+/**
+ * Set a query value on either an array or query-like object.
+ *
+ * @param array|object $query Query args.
+ * @param string       $key   Query key.
+ * @param mixed        $value Query value.
+ * @return array|object
+ */
+function qle_query_set( $query, $key, $value ) {
+	if ( is_array( $query ) ) {
+		$query[ $key ] = $value;
+		return $query;
+	}
 
-			// Filters for including/excluding certain posts
-
-
-			// Inclusions/Exclusions for certain posts
-
-			if ($query->exclude_current) {
-				$existing_not_in = $query->get('post__not_in') ?: [];
-				$query->set('post__not_in', array_merge($existing_not_in, [$post->ID]));
-			}
-
-			// Date Range Restrictions
-
-			if ($query->date_unit) {
-				$post_date = $post->post_date;
-				$post_modified = $post->post_modified;
-				$today = date('Y-m-d H:i:s');
-				$date_unit = $query->date_unit;
-				$date_range = $query->date_range;
-				$date_direction = $query->date_direction;
-				$date_relative = $query->date_relative;
-				$date_posts = $query->date_posts;
-				$date_query = [];
-				$date_compare_to = $date_relative === 'post' ? $post_date : ($date_relative === 'modified' ? $post_modified : $today);
-				$date_earlier = date('Y-m-d H:i:s', strtotime("{$date_compare_to} -{$date_range} {$date_unit}"));
-				$date_later = date('Y-m-d H:i:s', strtotime("{$date_compare_to} +{$date_range} {$date_unit}"));
-				if ($date_direction === 'before') {
-					$date_query[] = [
-						'column' => $date_posts,
-						'after' => $date_earlier,
-						'before' => $date_compare_to,
-					];
-				} elseif ($date_direction === 'after') {
-					$date_query[] = [
-						'column' => $date_posts,
-						'after' => $date_compare_to,
-						'before' => $date_later,
-					];
-				} elseif ($date_direction === 'within') {
-					$date_query[] = [
-						'column' => $date_posts,
-						'after' => $date_earlier,
-						'before' => $date_later,
-					];
-				}
-				if (!empty($date_query)) {
-					$query->set('date_query', $date_query);
-				}
-			}
-
-			// Ordering of Posts
-
-			if ($query->orderBy) {
-				if ($query->orderBy === 'tags') {
-					// Add a filter to order by the number of tags that match the current post's tags
-					add_filter('posts_orderby', function($orderby, $query) {
-						global $wpdb;
-						if ($query->get('tag__in')) {
-							$orderby = "COUNT({$wpdb->term_relationships}.object_id) DESC";
-						}
-						return $orderby;
-					}, 10, 2);
-				} else if ($query->orderBy === 'views') {
-					// Add a filter to order by the number of views
-					add_filter('posts_orderby', function($orderby, $query) {
-						global $wpdb;
-						$orderby = "CAST({$wpdb->postmeta}.meta_value AS UNSIGNED) DESC";
-						$query->set('meta_key', 'views_count');
-						return $orderby;
-					}, 10, 2);
-				}
-			}
-
+	if ( is_object( $query ) ) {
+		if ( method_exists( $query, 'set' ) ) {
+			$query->set( $key, $value );
 			return $query;
-		}, 10, 2);
+		}
+
+		$query->{$key} = $value;
 	}
+
 	return $query;
-}, 10, 2);
+}
 
-
-
-
-
-// Backend (editor) query block query, using the REST API
-
-add_action('wp_loaded', function() { // https://developer.wordpress.org/rest-api/reference/posts/#arguments
-	// post__in, post__not_in, search_columns, post_status (publish, etc), date_query
-	foreach (get_post_types(['public' => true], 'objects') as $post_type) {
-		add_filter("rest_" . $post_type->name . "_query", function($args, $request) {
-			$post = get_post($request->get_param('post_id'));
-
-			// Ensure we have a valid post
-			if (!$post) {
-				return $args;
+/**
+ * Applies filtering rules to query vars.
+ *
+ * @param array|object $query Query vars.
+ * @param WP_Post      $post  Current post.
+ * @return array|object
+ */
+function qle_apply_query_rules( $query, $post ) {
+	$relationship = qle_query_get( $query, 'relationship', '' );
+	switch ( $relationship ) {
+		case 'children':
+			$query = qle_query_set( $query, 'post_parent', $post->ID );
+			break;
+		case 'siblings':
+			$parent_id = wp_get_post_parent_id( $post->ID );
+			if ( $parent_id ) {
+				$query = qle_query_set( $query, 'post_parent', $parent_id );
 			}
-
-			// error_log(print_r($request->get_param('post_id'), true));
-			// error_log(print_r($post->ID, true));
-
-			// Filters to select which posts to show
-
-			if ($request->get_param('relationship')) {
-				switch ($request->get_param('relationship')) {
-					case 'children':
-						$children = get_posts(['post_parent' => $post->ID, 'fields' => 'ids']);
-						if (!empty($children)) {
-							$args['post__in'] = $children;
-						}
-						break;
-					case 'siblings':
-						$parent_id = wp_get_post_parent_id($post->ID);
-						if ($parent_id) {
-							$siblings = get_posts(['post_parent' => $parent_id, 'fields' => 'ids']);
-							if (!empty($siblings)) {
-								$args['post__in'] = $siblings;
-							}
-						}
-						break;
-					case 'parent':
-						$parent_id = wp_get_post_parent_id($post->ID);
-						if ($parent_id) {
-							$args['post__in'] = [$parent_id];
-						}
-						break;
-				}
+			break;
+		case 'parent':
+			$parent_id = wp_get_post_parent_id( $post->ID );
+			if ( $parent_id ) {
+				$query = qle_query_set( $query, 'post__in', array( $parent_id ) );
 			}
+			break;
+	}
 
-			if ($request->get_param('match')) {
-				switch ($request->get_param('match')) {
-					case 'author':
-						$args['author'] = $post->post_author;
-						break;
-					case 'category':
-						$categories = wp_get_post_categories($post->ID);
-						if (!empty($categories)) {
-							$args['category__in'] = $categories;
-						}
-						break;
-					case 'tag':
-						$tags = wp_get_post_tags($post->ID);
-						if (!empty($tags)) {
-							$tag_ids = wp_list_pluck($tags, 'term_id');
-							$args['tag__in'] = $tag_ids;
-						}
-						break;
-				}
+	$match = qle_query_get( $query, 'match', '' );
+	switch ( $match ) {
+		case 'author':
+			$query = qle_query_set( $query, 'author', $post->post_author );
+			break;
+		case 'category':
+		case 'categories':
+			$categories = wp_get_post_categories( $post->ID );
+			if ( ! empty( $categories ) ) {
+				$query = qle_query_set( $query, 'category__in', $categories );
 			}
+			break;
+		case 'tag':
+		case 'tags':
+			$tags = wp_get_post_tags( $post->ID );
+			if ( ! empty( $tags ) ) {
+				$tag_ids = wp_list_pluck( $tags, 'term_id' );
+				$query   = qle_query_set( $query, 'tag__in', $tag_ids );
+			}
+			break;
+	}
 
-			if ($request->get_param('pod_relationship')) {
-				if (function_exists('pods')) {
-					$pod = pods($post->post_type, $post->ID, true);
-					if ($pod && $pod->valid()) {
-						// error_log($request->get_param('pod_relationship'));
-						$related = $pod->field($request->get_param('pod_relationship'));
-						if ($related && is_array($related)) {
-							$ids = [];
-							foreach ($related as $item) {
-								if (isset($item['ID'])) {
-									$ids[] = $item['ID'];
-								}
-							}
-							// error_log(print_r($ids, true));
-							if (!empty($ids)) {
-								$args['post__in'] = $ids;
-							}
-						}
+	$pod_relationship = qle_query_get( $query, 'pod_relationship', '' );
+	if ( $pod_relationship && function_exists( 'pods' ) ) {
+		$pod = pods( $post->post_type, $post->ID, true );
+		if ( $pod && $pod->valid() ) {
+			$related = $pod->field( $pod_relationship );
+			if ( is_array( $related ) ) {
+				$ids = array();
+				foreach ( $related as $item ) {
+					if ( isset( $item['ID'] ) ) {
+						$ids[] = $item['ID'];
 					}
 				}
-			}
-
-			// Inclusions/Exclusions for certain posts
-
-			if ($request->get_param('exclude_current')) {
-				$existing_not_in = isset($args['post__not_in']) ? $args['post__not_in'] : [];
-				$args['post__not_in'] = array_merge($existing_not_in, [$post->ID]);
-			}
-
-			// Date Range Restrictions
-
-			if ($request->get_param('date_unit')) {
-				// if there's a date_unit, check both the unit (day, week, month, year) and date_range (1-12) and use those with the date_direction (before, after or within) and the date_relative (post_date, post_modified or today) to create a date query against one of the post dates, $date_posts (post_date or post_modified).
-				$post_date = $post->post_date;
-				$post_modified = $post->post_modified;
-				$today = date('Y-m-d H:i:s');
-				$date_unit = $request->get_param('date_unit');
-				$date_range = $request->get_param('date_range');
-				$date_direction = $request->get_param('date_direction');
-				$date_relative = $request->get_param('date_relative');
-				$date_posts = $request->get_param('date_posts');
-				$date_query = [];
-				$date_compare_to = $date_relative === 'post' ? $post_date : ($date_relative === 'modified' ? $post_modified : $today);
-				$date_earlier = date('Y-m-d H:i:s', strtotime("{$date_compare_to} -{$date_range} {$date_unit}"));
-				$date_later = date('Y-m-d H:i:s', strtotime("{$date_compare_to} +{$date_range} {$date_unit}"));
-				if ($date_direction === 'before') {
-					$date_query[] = [
-						'column' => $date_posts,
-						'after' => $date_earlier,
-						'before' => $date_compare_to,
-					];
-				} elseif ($date_direction === 'after') {
-					$date_query[] = [
-						'column' => $date_posts,
-						'after' => $date_compare_to,
-						'before' => $date_later,
-					];
-				} elseif ($date_direction === 'within') {
-					$date_query[] = [
-						'column' => $date_posts,
-						'after' => $date_earlier,
-						'before' => $date_later,
-					];
-				}
-				if (!empty($date_query)) {
-					$args['date_query'] = $date_query;
+				if ( ! empty( $ids ) ) {
+					$query = qle_query_set( $query, 'post__in', $ids );
 				}
 			}
-
-			// Ordering of Posts
-
-			if ($request->get_param('orderBy')) {
-				if ($request->get_param('orderBy') === 'tags') { // https://wordpress.org/support/topic/using-query-loop-block-to-show-related-posts/
-					// Add a filter to order by the number of tags that match the current post
-					add_filter('posts_orderby', function($orderby, $query) use ($request) {
-						global $wpdb;
-						if ($query->get('tag__in')) {
-							$orderby = "COUNT({$wpdb->term_relationships}.object_id) DESC";
-						}
-						return $orderby;
-					}, 10, 2);
-				}
-				else if ($request->get_param('orderBy') === 'views') {
-					// Add a filter to order by the number of views
-					add_filter('posts_orderby', function($orderby, $query) use ($request) {
-						global $wpdb;
-						$orderby = "CAST({$wpdb->postmeta}.meta_value AS UNSIGNED) DESC";
-						$query->set('meta_key', 'views_count');
-						return $orderby;
-					}, 10, 2);
-				}
-			}
-			return $args;
-		}, 10, 2);
+		}
 	}
-}, 20);
 
+	if ( qle_query_get( $query, 'exclude_current', false ) ) {
+		$existing_not_in = qle_query_get( $query, 'post__not_in', array() );
+		if ( ! is_array( $existing_not_in ) ) {
+			$existing_not_in = array();
+		}
+		$existing_not_in[] = $post->ID;
+		$query             = qle_query_set( $query, 'post__not_in', array_values( array_unique( $existing_not_in ) ) );
+	}
 
-// Enqueue the block editor script
-add_action('enqueue_block_editor_assets', function() {
-	wp_enqueue_script('query-loop-extended',
-		plugins_url('query-loop-extended.js', __FILE__),
-		array('wp-blocks', 'wp-editor'),
-	);
-});
+	$date_unit = qle_query_get( $query, 'date_unit', '' );
+	if ( $date_unit ) {
+		$valid_units = array( 'day', 'week', 'month', 'year' );
+		if ( in_array( $date_unit, $valid_units, true ) ) {
+			$date_range     = max( 1, absint( qle_query_get( $query, 'date_range', 1 ) ) );
+			$date_direction = qle_query_get( $query, 'date_direction', 'within' );
+			$date_relative  = qle_query_get( $query, 'date_relative', 'post' );
+			$date_posts     = qle_query_get( $query, 'date_posts', 'post_date' );
 
-// Function to count post views
-function count_post_views() {
-	if (is_single() && !is_user_logged_in()) { // Only count for non-logged-in users to avoid inflating counts
-		global $post;
-		if ($post && $post->ID) {
-			$views = get_post_meta($post->ID, 'views_count', true);
-			if ($views == '') {
-				update_post_meta($post->ID, 'views_count', 1);
+			$post_date     = $post->post_date;
+			$post_modified = $post->post_modified;
+			$today         = current_time( 'mysql' );
+
+			$date_compare_to = 'post' === $date_relative ? $post_date : ( 'modified' === $date_relative ? $post_modified : $today );
+			$date_earlier    = gmdate( 'Y-m-d H:i:s', strtotime( "{$date_compare_to} -{$date_range} {$date_unit}" ) );
+			$date_later      = gmdate( 'Y-m-d H:i:s', strtotime( "{$date_compare_to} +{$date_range} {$date_unit}" ) );
+
+			$date_query = array();
+			if ( 'before' === $date_direction ) {
+				$date_query[] = array(
+					'column' => $date_posts,
+					'after'  => $date_earlier,
+					'before' => $date_compare_to,
+				);
+			} elseif ( 'after' === $date_direction ) {
+				$date_query[] = array(
+					'column' => $date_posts,
+					'after'  => $date_compare_to,
+					'before' => $date_later,
+				);
 			} else {
-				$views = intval($views) + 1;
-				update_post_meta($post->ID, 'views_count', $views);
+				$date_query[] = array(
+					'column' => $date_posts,
+					'after'  => $date_earlier,
+					'before' => $date_later,
+				);
 			}
+
+			$query = qle_query_set( $query, 'date_query', $date_query );
 		}
 	}
-}
-add_action('wp', 'count_post_views');
 
-/* function title_remove_ellipsis($title) {
-	return str_replace('&#8230;', '...', $title);
-}
-add_filter('the_title', 'title_remove_ellipsis', 20); */
+	$order_by = qle_query_get( $query, 'orderBy', '' );
+	if ( 'views' === $order_by ) {
+		$query = qle_query_set( $query, 'meta_key', 'views_count' );
+		$query = qle_query_set( $query, 'orderby', 'meta_value_num' );
+	} elseif ( 'tags' === $order_by ) {
+		$query = qle_query_set( $query, 'qle_order_by_tags', true );
+	}
 
-/*
-function create_query_loop_extended_block_init() {
-	if (function_exists('wp_register_block_types_from_metadata_collection')) wp_register_block_types_from_metadata_collection(__DIR__ . '/build', __DIR__ . '/build/blocks-manifest.php');
-	elseif (function_exists('wp_register_block_metadata_collection')) wp_register_block_metadata_collection(__DIR__ . '/build', __DIR__ . '/build/blocks-manifest.php');
-	else {
-		$manifest_data = require __DIR__ . '/build/blocks-manifest.php';
-		foreach ( array_keys( $manifest_data ) as $block_type ) {
-			register_block_type( __DIR__ . "/build/{$block_type}" );
+	return $query;
+}
+
+/**
+ * Frontend Query Loop filter.
+ *
+ * @param array|object $query Query vars.
+ * @param array|object $block Block data.
+ * @return array|object
+ */
+function qle_filter_query_loop_vars( $query, $block ) {
+	$attrs = array();
+	$context_query = array();
+	if ( is_array( $block ) && isset( $block['attrs'] ) && is_array( $block['attrs'] ) ) {
+		$attrs = $block['attrs'];
+		if ( isset( $block['context']['query'] ) && is_array( $block['context']['query'] ) ) {
+			$context_query = $block['context']['query'];
+		}
+	} elseif ( is_object( $block ) ) {
+		if ( isset( $block->parsed_block ) && is_array( $block->parsed_block ) && isset( $block->parsed_block['attrs'] ) && is_array( $block->parsed_block['attrs'] ) ) {
+			$attrs = $block->parsed_block['attrs'];
+		} elseif ( isset( $block->attributes ) && is_array( $block->attributes ) ) {
+			$attrs = $block->attributes;
+		}
+
+		if ( isset( $block->parsed_block['context']['query'] ) && is_array( $block->parsed_block['context']['query'] ) ) {
+			$context_query = $block->parsed_block['context']['query'];
+		} elseif ( isset( $block->context ) && is_array( $block->context ) && isset( $block->context['query'] ) && is_array( $block->context['query'] ) ) {
+			$context_query = $block->context['query'];
 		}
 	}
-}
-add_action('init', 'create_query_loop_extended_block_init');
-*/
 
-?>
+	$block_namespace = isset( $attrs['namespace'] ) ? $attrs['namespace'] : '';
+	$block_query     = isset( $attrs['query'] ) && is_array( $attrs['query'] ) ? $attrs['query'] : array();
+	if ( ! empty( $context_query ) ) {
+		$block_query = array_merge( $context_query, $block_query );
+	}
+	$qle_keys        = array( 'relationship', 'match', 'pod_relationship', 'exclude_current', 'date_unit', 'date_range', 'date_direction', 'date_relative', 'date_posts', 'orderBy' );
+	$has_qle_args    = false;
+
+	foreach ( $qle_keys as $key ) {
+		$current_value = array_key_exists( $key, $block_query ) ? $block_query[ $key ] : qle_query_get( $query, $key, null );
+		if ( null !== $current_value && '' !== $current_value && array() !== $current_value && false !== $current_value ) {
+			$has_qle_args = true;
+		}
+
+		if ( array_key_exists( $key, $block_query ) ) {
+			$query = qle_query_set( $query, $key, $block_query[ $key ] );
+		}
+	}
+
+	if ( QLE_NAMESPACE !== $block_namespace && ! $has_qle_args ) {
+		return $query;
+	}
+
+	$post_id = get_the_ID();
+	if ( ! $post_id && is_object( $block ) && isset( $block->context ) && is_array( $block->context ) && isset( $block->context['postId'] ) ) {
+		$post_id = absint( $block->context['postId'] );
+	}
+	if ( ! $post_id ) {
+		$post_id = get_queried_object_id();
+	}
+
+	$post = $post_id ? get_post( $post_id ) : null;
+	if ( ! $post ) {
+		return $query;
+	}
+
+	return qle_apply_query_rules( $query, $post );
+}
+add_filter( 'query_loop_block_query_vars', 'qle_filter_query_loop_vars', 10, 2 );
+
+/**
+ * REST query filter.
+ *
+ * @param array           $args REST query args.
+ * @param WP_REST_Request $request REST request.
+ * @return array
+ */
+function qle_filter_rest_query_vars( $args, $request ) {
+	$post_id = absint( $request->get_param( 'post_id' ) );
+	if ( ! $post_id ) {
+		return $args;
+	}
+
+	$post = get_post( $post_id );
+	if ( ! $post ) {
+		return $args;
+	}
+
+	$query_like = array(
+		'relationship'    => $request->get_param( 'relationship' ),
+		'match'           => $request->get_param( 'match' ),
+		'pod_relationship'=> $request->get_param( 'pod_relationship' ),
+		'exclude_current' => $request->get_param( 'exclude_current' ),
+		'date_unit'       => $request->get_param( 'date_unit' ),
+		'date_range'      => $request->get_param( 'date_range' ),
+		'date_direction'  => $request->get_param( 'date_direction' ),
+		'date_relative'   => $request->get_param( 'date_relative' ),
+		'date_posts'      => $request->get_param( 'date_posts' ),
+		'orderBy'         => $request->get_param( 'orderBy' ),
+	);
+
+	$merged = array_merge( $args, $query_like );
+	$merged = qle_apply_query_rules( $merged, $post );
+
+	unset(
+		$merged['relationship'],
+		$merged['match'],
+		$merged['pod_relationship'],
+		$merged['exclude_current'],
+		$merged['date_unit'],
+		$merged['date_range'],
+		$merged['date_direction'],
+		$merged['date_relative'],
+		$merged['date_posts']
+	);
+
+	return $merged;
+}
+
+/**
+ * Register REST filters for public post types.
+ */
+function qle_register_rest_filters() {
+	$post_types = get_post_types( array( 'public' => true ), 'objects' );
+	foreach ( $post_types as $post_type ) {
+		add_filter( "rest_{$post_type->name}_query", 'qle_filter_rest_query_vars', 10, 2 );
+	}
+}
+add_action( 'wp_loaded', 'qle_register_rest_filters', 20 );
+
+/**
+ * Apply custom SQL ordering.
+ *
+ * @param string   $orderby Current ORDER BY.
+ * @param WP_Query $query   Current query.
+ * @return string
+ */
+function qle_posts_orderby( $orderby, $query ) {
+	if ( ! $query->get( 'qle_order_by_tags' ) ) {
+		return $orderby;
+	}
+
+	global $wpdb;
+	return "COUNT({$wpdb->term_relationships}.object_id) DESC";
+}
+add_filter( 'posts_orderby', 'qle_posts_orderby', 10, 2 );
+
+/**
+ * Enqueue editor script.
+ */
+function qle_enqueue_block_editor_assets() {
+	wp_enqueue_script(
+		'query-loop-extended',
+		plugins_url( 'query-loop-extended.js', __FILE__ ),
+		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-hooks' ),
+		'1.0',
+		true
+	);
+}
+add_action( 'enqueue_block_editor_assets', 'qle_enqueue_block_editor_assets' );
+
+/**
+ * Counts post views for anonymous visitors.
+ *
+ * @return void
+ */
+function count_post_views() {
+	if ( ! is_single() || is_user_logged_in() ) {
+		return;
+	}
+
+	global $post;
+	if ( ! $post || ! isset( $post->ID ) ) {
+		return;
+	}
+
+	$views = get_post_meta( $post->ID, 'views_count', true );
+	if ( '' === $views ) {
+		update_post_meta( $post->ID, 'views_count', 1 );
+		return;
+	}
+
+	update_post_meta( $post->ID, 'views_count', (int) $views + 1 );
+}
+add_action( 'wp', 'count_post_views' );

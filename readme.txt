@@ -1,0 +1,80 @@
+=== Query Loop Extended ===
+Contributors: honeychurch
+Tags: blocks, query loop, gutenberg, related posts
+Requires at least: 5.8
+Tested up to: 6.7
+Requires PHP: 7.4
+Stable tag: 1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Extends the Query Loop block with extra filtering and ordering controls.
+
+== Description ==
+
+Query Loop Extended adds a custom variation of the core Query Loop block so you can build related-content and contextual post lists directly in the editor.
+
+Features:
+
+* Relationship filters (children, siblings, parent)
+* Matching filters (author, category, tag)
+* Optional Pods relationship field support
+* Date-range filters relative to current date or current post dates
+* Ordering by standard options plus views
+* Option to exclude the current post
+
+== Installation ==
+
+1. Upload the plugin files to `/wp-content/plugins/query-loop-extended/`.
+2. Activate the plugin through the **Plugins** screen in WordPress.
+3. Insert **Query Loop Extended** in the block editor.
+
+== Frequently Asked Questions ==
+
+= Does this work with the Classic Editor? =
+
+No. This plugin extends the block editor Query Loop block.
+
+= Does it support custom post types? =
+
+Yes. The REST query filter is registered for all public post types.
+
+== WP Studio Quick Sync/Seed ==
+
+Create a local `.env` with:
+
+- `PATH` = WP Studio site folder
+- `PORT` = local site port
+- `PASSWORD` = admin application password
+
+Run the helpers in this order:
+
+`node scripts/sync-plugin.mjs`
+
+`node scripts/seed-test-content.mjs`
+
+`node scripts/verify-test-pages.mjs`
+
+Test fixtures are defined in:
+
+`scripts/test-pages.json`
+
+The verifier prints each test as it runs:
+
+- `PASS <test-id> - <test-title>`
+- `FAIL <test-id> - <test-title>`
+
+CLI flags still override `.env` if needed, for example:
+
+`node scripts/sync-plugin.mjs --sitePath="C:\path\to\studio\site" --port=8881 --appPassword="xxxx xxxx xxxx xxxx xxxx xxxx"`
+
+`node scripts/seed-test-content.mjs --port=8881 --appPassword="xxxx xxxx xxxx xxxx xxxx xxxx"`
+
+If seeding feels slow, you can skip simulated view hits:
+
+`node scripts/seed-test-content.mjs --skipViewHits=true`
+
+== Changelog ==
+
+= 1.0 =
+* Initial release.

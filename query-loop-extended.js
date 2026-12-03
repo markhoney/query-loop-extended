@@ -96,7 +96,12 @@
 
 	const customQueryControls = (BlockEdit) => (props) => { // https://codex.wordpress.org/WordPress_Query_Vars
 		if (props.attributes.namespace !== namespace) return wp.element.createElement(BlockEdit, {key: "edit", ...props});
-		props.attributes.query.post_id = wp.media.view.settings.post.id;
+		const editorStore = wp.data && wp.data.select ? wp.data.select('core/editor') : null;
+		const currentPostId = editorStore && editorStore.getCurrentPostId ? editorStore.getCurrentPostId() : null;
+		const currentQuery = props.attributes.query || {};
+		if (currentPostId && currentQuery.post_id !== currentPostId) {
+			props.setAttributes({query: {...currentQuery, post_id: currentPostId}});
+		}
 		return wp.element.createElement(wp.element.Fragment, {}, [
 			wp.element.createElement(BlockEdit, {key: "edit", ...props}),
 			wp.element.createElement(wp.blockEditor.InspectorControls, {}, [
@@ -120,8 +125,8 @@
 						options: [
 							{label: 'None', value: ''},
 							{label: 'Author', value: 'author'},
-							{label: 'Categories', value: 'categories'},
-							{label: 'Tags', value: 'tags'},
+							{label: 'Categories', value: 'category'},
+							{label: 'Tags', value: 'tag'},
 						],
 						value: props.attributes.query.match || '',
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, match: value}}),
@@ -198,7 +203,7 @@
 				wp.element.createElement(wp.components.PanelBody, {title: 'Exclude', initialOpen: false}, [
 					wp.element.createElement(wp.components.ToggleControl, {
 						label: 'Current Post',
-						checked: props.attributes.query.exclude_current || true,
+						checked: props.attributes.query.exclude_current !== false,
 						onChange: (value) => props.setAttributes({query: {...props.attributes.query, exclude_current: value}}),
 					}),
 				]),
