@@ -1,4 +1,4 @@
-(() => { // https://developer.wordpress.org/block-editor/how-to-guides/block-tutorial/extending-the-query-loop-block/
+(() => {
 
 	const namespace = 'honeychurch/query-loop-extended';
 
@@ -6,7 +6,6 @@
 		name: namespace,
 		title: 'Query Loop Extended',
 		description: 'A Query Loop block with extended features for filtering and sorting posts.',
-		// category: 'widgets',
 		isActive: ['namespace'],
 		scope: ['inserter'],
 		icon: 'share-alt',
@@ -24,7 +23,6 @@
 				perPage: 3,
 				pages: 0,
 				offset: 0,
-				// postType: 'book',
 				order: 'desc',
 				orderBy: 'date',
 				author: '',
@@ -80,7 +78,6 @@
 				minHeight: true,
 			},
 			layout: {
-				// allowSwitching: true,
 				allowSizingOnChildren: false,
 			},
 			position: {
@@ -101,7 +98,6 @@
 		allowedControls: [
 			'inherit',
 			'postType',
-			// 'order',
 			'sticky',
 			'taxQuery',
 			'exclude',
@@ -131,19 +127,18 @@
 				.sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || '')))
 				.map((user) => ({label: user.name || `User ${user.id}`, value: String(user.id)}))
 		);
+		const normalizeRelation = (value) => String(value || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND';
 
 		const deriveQueryFromRules = (query) => {
 			const nextQuery = {...query};
 			const filterGroups = Array.isArray(nextQuery.filter_groups) ? nextQuery.filter_groups : [];
-			const filterRules = filterGroups.length
-				? filterGroups
-					.filter((group) => group && Array.isArray(group.rules))
-					.flatMap((group) => group.rules)
-				: (Array.isArray(nextQuery.filter_rules) ? nextQuery.filter_rules : []);
+			const filterRules = filterGroups
+				.filter((group) => group && Array.isArray(group.rules))
+				.flatMap((group) => group.rules);
 			const orderRules = Array.isArray(nextQuery.order_rules) ? nextQuery.order_rules : [];
-			nextQuery.filter_groups_relation = String(nextQuery.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND';
+			nextQuery.filter_groups_relation = normalizeRelation(nextQuery.filter_groups_relation);
 			nextQuery.filter_groups = filterGroups.map((group) => ({
-				relation: String(group?.relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+				relation: normalizeRelation(group?.relation),
 				rules: Array.isArray(group?.rules) ? group.rules.filter((rule) => rule && typeof rule === 'object') : [],
 			}));
 
@@ -164,9 +159,9 @@
 			nextQuery.date_direction = 'within';
 			nextQuery.date_relative = 'post';
 			nextQuery.date_posts = 'post_date';
-			nextQuery.meta_filters_relation = 'AND';
+			nextQuery.meta_filters_relation = normalizeRelation(nextQuery.meta_filters_relation);
 			nextQuery.meta_filters = [];
-			nextQuery.length_filters_relation = 'AND';
+			nextQuery.length_filters_relation = normalizeRelation(nextQuery.length_filters_relation);
 			nextQuery.length_filters = [];
 
 			for (const rule of filterRules) {
@@ -211,8 +206,6 @@
 					});
 				}
 			}
-			nextQuery.filter_rules = filterRules;
-
 			const normalizedOrderRules = orderRules
 				.filter((rule) => rule)
 				.map((rule) => ({by: rule.by || '', dir: (rule.dir || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc'}));
@@ -234,50 +227,11 @@
 			return nextQuery;
 		};
 
-		const bootstrapRules = (query) => {
-			if (Array.isArray(query.filter_groups) && query.filter_groups.length) return query;
-			if (Array.isArray(query.filter_rules) && query.filter_rules.length) {
-				return {
-					...query,
-					filter_groups_relation: String(query.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
-					filter_groups: [{relation: 'AND', rules: query.filter_rules}],
-				};
-			}
-			const seededFilters = [];
-			if (query.relationship) seededFilters.push({type: 'relationship', relationship: query.relationship, relationship_intent: query.relationship_intent === 'exclude' ? 'exclude' : 'include'});
-			if (query.match) seededFilters.push({type: 'match', match: query.match, match_mode: query.match_mode || 'any', match_intent: query.match_intent || 'same'});
-			if (query.author) seededFilters.push({type: 'author', author: query.author, author_intent: query.author_intent === 'exclude' ? 'exclude' : 'include'});
-			if (query.search) seededFilters.push({type: 'keyword', search: query.search, keyword_intent: query.keyword_intent === 'exclude' ? 'exclude' : 'include'});
-			if (query.sticky_mode) seededFilters.push({type: 'sticky', sticky_mode: query.sticky_mode});
-			if (query.pod_relationship) seededFilters.push({type: 'pod_relationship', pod_relationship: query.pod_relationship});
-			if (query.exclude_current) seededFilters.push({type: 'exclude_current', exclude_current: true});
-			if (query.date_unit) seededFilters.push({type: 'date', date_unit: query.date_unit, date_range: query.date_range || 1, date_direction: query.date_direction || 'within', date_relative: query.date_relative || 'post', date_posts: query.date_posts || 'post_date'});
-			if (Array.isArray(query.meta_filters) && query.meta_filters.length) {
-				for (const meta of query.meta_filters) {
-					seededFilters.push({type: 'meta', key: meta.key || '', compare: meta.compare || '=', meta_type: meta.type || 'CHAR', value: meta.value || ''});
-				}
-			}
-			if (Array.isArray(query.length_filters) && query.length_filters.length) {
-				for (const length of query.length_filters) {
-					seededFilters.push({type: 'length', field: length.field || 'title', min: length.min ?? '', max: length.max ?? ''});
-				}
-			}
-			return {
-				...query,
-				filter_rules: seededFilters,
-				filter_groups_relation: String(query.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
-				filter_groups: seededFilters.length ? [{relation: 'AND', rules: seededFilters}] : [],
-			};
-		};
-
 		const setQuery = (patch) => {
 			props.setAttributes({query: deriveQueryFromRules({...props.attributes.query, ...patch})});
 		};
 
-		let nextInitial = bootstrapRules(currentQuery);
-		if (!Array.isArray(nextInitial.order_rules)) {
-			nextInitial.order_rules = nextInitial.orderBy ? [{by: nextInitial.orderBy, dir: nextInitial.order || 'desc'}] : [];
-		}
+		let nextInitial = {...currentQuery};
 		if (currentPostId && nextInitial.post_id !== currentPostId) {
 			nextInitial.post_id = currentPostId;
 		}
@@ -349,7 +303,7 @@
 					}, 'Add Filter Group'),
 					(filterGroups.length > 1 ? wp.element.createElement(wp.components.SelectControl, {
 						label: 'Between Groups',
-						value: String(query.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+						value: normalizeRelation(query.filter_groups_relation),
 						options: [
 							{label: 'Match all groups (AND)', value: 'AND'},
 							{label: 'Match any group (OR)', value: 'OR'},
@@ -368,7 +322,7 @@
 						]),
 						wp.element.createElement(wp.components.SelectControl, {
 							label: 'Within Group',
-							value: String(group.relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+							value: normalizeRelation(group.relation),
 							options: [
 								{label: 'Match all rules (AND)', value: 'AND'},
 								{label: 'Match any rule (OR)', value: 'OR'},
@@ -493,7 +447,7 @@
 							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {pod_relationship: value}),
 						}) : null),
 						(rule.type === 'exclude_current' ? wp.element.createElement(wp.components.ToggleControl, {
-							label: 'Exclude',
+							label: 'Exclude current post',
 							checked: rule.exclude_current !== false,
 							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {exclude_current: value}),
 						}) : null),
@@ -638,7 +592,6 @@
 						},
 						onDragEnd: () => setDraggedSortIndex(null),
 					}, [
-						wp.element.createElement('div', {style: {fontWeight: 600, marginBottom: '8px'}}, index === 0 ? 'Sort by' : 'Then by'),
 						wp.element.createElement(wp.components.SelectControl, {
 							label: index === 0 ? 'Sort by' : 'Then by',
 							value: rule.by || '',
@@ -690,10 +643,6 @@
 		]);
 	};
 
-
-	// Export the customQueryControls function
-	// module.exports = customQueryControls;
-	// export default customQueryControls;
 
 	wp.hooks.addFilter('editor.BlockEdit', 'core/query', customQueryControls);
 

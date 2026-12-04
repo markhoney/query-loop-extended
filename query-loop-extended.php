@@ -400,9 +400,6 @@ function qle_apply_query_rules( $query, $post ) {
 	}
 
 	$author_intent = qle_query_get( $query, 'author_intent', 'include' );
-	if ( 'only' === $author_intent ) {
-		$author_intent = 'include';
-	}
 	if ( 'exclude' !== $author_intent ) {
 		$author_intent = 'include';
 	}
