@@ -128,19 +128,142 @@
 				.map((user) => ({label: user.name || `User ${user.id}`, value: String(user.id)}))
 		);
 		const normalizeRelation = (value) => String(value || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND';
+		const toStringValue = (value) => {
+			if (Array.isArray(value)) return value.length ? String(value[0]) : '';
+			return value == null ? '' : String(value);
+		};
+		const normalizeFlatMetaFilters = (sourceQuery) => {
+			const fromArray = Array.isArray(sourceQuery.meta_filters) ? sourceQuery.meta_filters : [];
+			const normalized = fromArray
+				.filter((item) => item && typeof item === 'object' && String(item.key || '').trim() !== '')
+				.map((item) => ({
+					key: String(item.key || ''),
+					compare: String(item.compare || '='),
+					meta_type: String(item.type || item.meta_type || 'CHAR'),
+					value: item.value ?? '',
+				}));
+			if (normalized.length) return normalized;
+			if (String(sourceQuery.meta_filter_key || '').trim() === '') return [];
+			return [{
+				key: String(sourceQuery.meta_filter_key || ''),
+				compare: String(sourceQuery.meta_filter_compare || '='),
+				meta_type: String(sourceQuery.meta_filter_type || 'CHAR'),
+				value: sourceQuery.meta_filter_value ?? '',
+			}];
+		};
+		const normalizeFlatLengthFilters = (sourceQuery) => {
+			const fromArray = Array.isArray(sourceQuery.length_filters) ? sourceQuery.length_filters : [];
+			const normalized = fromArray
+				.filter((item) => item && typeof item === 'object' && item.field)
+				.map((item) => ({
+					field: String(item.field || ''),
+					min: item.min ?? '',
+					max: item.max ?? '',
+				}))
+				.filter((item) => item.field && (item.min !== '' || item.max !== ''));
+			if (normalized.length) return normalized;
+			const field = String(sourceQuery.length_field || '');
+			const min = sourceQuery.length_min ?? '';
+			const max = sourceQuery.length_max ?? '';
+			if (!field || (min === '' && max === '')) return [];
+			return [{field, min, max}];
+		};
+		const buildFilterGroupsFromFlatQuery = (sourceQuery) => {
+			const rules = [];
+			const relationship = toStringValue(sourceQuery.relationship);
+			if (relationship) {
+				rules.push({
+					type: 'relationship',
+					relationship,
+					relationship_intent: sourceQuery.relationship_intent === 'exclude' ? 'exclude' : 'include',
+				});
+			}
+			const match = toStringValue(sourceQuery.match);
+			if (match) {
+				rules.push({
+					type: 'match',
+					match,
+					match_mode: sourceQuery.match_mode === 'all' ? 'all' : 'any',
+					match_intent: sourceQuery.match_intent === 'different' ? 'different' : 'same',
+				});
+			}
+			const author = toStringValue(sourceQuery.author);
+			if (author) {
+				rules.push({
+					type: 'author',
+					author,
+					author_intent: sourceQuery.author_intent === 'exclude' ? 'exclude' : 'include',
+				});
+			}
+			const keyword = toStringValue(sourceQuery.search || sourceQuery.s);
+			if (keyword) {
+				rules.push({
+					type: 'keyword',
+					search: keyword,
+					keyword_intent: sourceQuery.keyword_intent === 'exclude' ? 'exclude' : 'include',
+				});
+			}
+			if (toStringValue(sourceQuery.sticky_mode)) {
+				rules.push({type: 'sticky', sticky_mode: toStringValue(sourceQuery.sticky_mode)});
+			}
+			if (toStringValue(sourceQuery.pod_relationship)) {
+				rules.push({type: 'pod_relationship', pod_relationship: toStringValue(sourceQuery.pod_relationship)});
+			}
+			if (!!sourceQuery.exclude_current) {
+				rules.push({type: 'exclude_current', exclude_current: true});
+			}
+			if (toStringValue(sourceQuery.date_unit)) {
+				rules.push({
+					type: 'date',
+					date_unit: toStringValue(sourceQuery.date_unit),
+					date_range: Number(sourceQuery.date_range || 1),
+					date_direction: toStringValue(sourceQuery.date_direction || 'within'),
+					date_relative: toStringValue(sourceQuery.date_relative || 'post'),
+					date_posts: toStringValue(sourceQuery.date_posts || 'post_date'),
+				});
+			}
+			normalizeFlatMetaFilters(sourceQuery).forEach((metaRule) => {
+				rules.push({
+					type: 'meta',
+					key: metaRule.key,
+					compare: metaRule.compare,
+					meta_type: metaRule.meta_type,
+					value: metaRule.value,
+				});
+			});
+			normalizeFlatLengthFilters(sourceQuery).forEach((lengthRule) => {
+				rules.push({
+					type: 'length',
+					field: lengthRule.field,
+					min: lengthRule.min,
+					max: lengthRule.max,
+				});
+			});
+			return rules.length ? [{relation: 'AND', rules}] : [];
+		};
 
 		const deriveQueryFromRules = (query) => {
 			const nextQuery = {...query};
-			const filterGroups = Array.isArray(nextQuery.filter_groups) ? nextQuery.filter_groups : [];
+			const rawFilterGroups = Array.isArray(nextQuery.filter_groups) ? nextQuery.filter_groups : [];
+			let filterGroups = rawFilterGroups
+				.filter((group) => group && typeof group === 'object')
+				.map((group) => ({
+					relation: 'AND',
+					rules: Array.isArray(group.rules) ? group.rules.filter((rule) => rule && typeof rule === 'object') : [],
+				}))
+				.filter((group) => group.rules.length);
+			if (!filterGroups.length) {
+				filterGroups = buildFilterGroupsFromFlatQuery(nextQuery);
+			}
 			const filterRules = filterGroups
 				.filter((group) => group && Array.isArray(group.rules))
 				.flatMap((group) => group.rules);
-			const orderRules = Array.isArray(nextQuery.order_rules) ? nextQuery.order_rules : [];
+			let orderRules = Array.isArray(nextQuery.order_rules) ? nextQuery.order_rules : [];
+			if (!orderRules.length && toStringValue(nextQuery.orderBy)) {
+				orderRules = [{by: toStringValue(nextQuery.orderBy), dir: toStringValue(nextQuery.order || 'desc')}];
+			}
 			nextQuery.filter_groups_relation = 'AND';
-			nextQuery.filter_groups = filterGroups.map((group) => ({
-				relation: 'AND',
-				rules: Array.isArray(group?.rules) ? group.rules.filter((rule) => rule && typeof rule === 'object') : [],
-			}));
+			nextQuery.filter_groups = filterGroups;
 
 			nextQuery.relationship = '';
 			nextQuery.relationship_intent = 'include';

@@ -281,6 +281,71 @@
         }
       },
       {
+        "id": "groups-siblings-keyword",
+        "title": "Groups: Siblings AND Keyword",
+        "description": "Expected sibling pages filtered by keyword with grouped rules.",
+        "expectedTitles": ["QLE Suite Sibling Page"],
+        "query": {
+          "perPage": 20,
+          "pages": 0,
+          "offset": 0,
+          "postType": "page",
+          "order": "asc",
+          "orderBy": "title",
+          "author": "",
+          "search": "",
+          "exclude": [],
+          "sticky": "",
+          "inherit": false,
+          "order_rules": [{ "by": "title", "dir": "asc" }],
+          "filter_groups": [
+            {
+              "relation": "AND",
+              "rules": [
+                { "type": "relationship", "relationship": "siblings", "relationship_intent": "include" },
+                { "type": "exclude_current", "exclude_current": true }
+              ]
+            },
+            {
+              "relation": "AND",
+              "rules": [{ "type": "keyword", "keyword_intent": "include", "search": "Sibling" }]
+            }
+          ],
+          "filter_groups_relation": "AND"
+        }
+      },
+      {
+        "id": "groups-children-keyword",
+        "title": "Groups: Children AND Keyword",
+        "description": "Expected child pages matched through grouped relationship and keyword rules.",
+        "expectedTitles": ["QLE Suite Child Page B", "QLE Suite Child Page A"],
+        "query": {
+          "perPage": 20,
+          "pages": 0,
+          "offset": 0,
+          "postType": "page",
+          "order": "asc",
+          "orderBy": "menu_order",
+          "author": "",
+          "search": "",
+          "exclude": [],
+          "sticky": "",
+          "inherit": false,
+          "order_rules": [{ "by": "menu_order", "dir": "asc" }],
+          "filter_groups": [
+            {
+              "relation": "AND",
+              "rules": [{ "type": "relationship", "relationship": "children", "relationship_intent": "include" }]
+            },
+            {
+              "relation": "AND",
+              "rules": [{ "type": "keyword", "keyword_intent": "include", "search": "Child Page" }]
+            }
+          ],
+          "filter_groups_relation": "AND"
+        }
+      },
+      {
         "id": "order-menu-order",
         "title": "Order: Menu Order ASC (Children)",
         "description": "Expected child pages sorted by menu order ascending.",
@@ -508,6 +573,71 @@
         }
       },
       {
+        "id": "groups-tag-and-date-after",
+        "title": "Groups: Match Tag + Date After",
+        "description": "Expected tag-matched posts within one month after current post date using grouped filters.",
+        "expectedTitles": ["QLE Suite Alpha Blue", "QLE Suite Alpha Red A"],
+        "query": {
+          "perPage": 20,
+          "pages": 0,
+          "offset": 0,
+          "postType": "post",
+          "order": "asc",
+          "orderBy": "title",
+          "author": "",
+          "search": "",
+          "exclude": [],
+          "sticky": "",
+          "inherit": false,
+          "order_rules": [{ "by": "title", "dir": "asc" }],
+          "filter_groups": [
+            {
+              "relation": "AND",
+              "rules": [
+                { "type": "match", "match": "tag", "match_mode": "any", "match_intent": "same" },
+                { "type": "exclude_current", "exclude_current": true },
+                { "type": "date", "date_unit": "month", "date_range": 1, "date_direction": "after", "date_relative": "post", "date_posts": "post_date" }
+              ]
+            }
+          ],
+          "filter_groups_relation": "AND"
+        }
+      },
+      {
+        "id": "groups-category-and-date-within",
+        "title": "Groups: Category AND Date Within",
+        "description": "Expected intersection of category match and date-window grouped filters.",
+        "expectedTitles": ["QLE Suite Alpha Blue", "QLE Suite Alpha Red A", "QLE Suite Alpha Red B"],
+        "query": {
+          "perPage": 20,
+          "pages": 0,
+          "offset": 0,
+          "postType": "post",
+          "order": "asc",
+          "orderBy": "title",
+          "author": "",
+          "search": "",
+          "exclude": [],
+          "sticky": "",
+          "inherit": false,
+          "order_rules": [{ "by": "title", "dir": "asc" }],
+          "filter_groups": [
+            {
+              "relation": "AND",
+              "rules": [
+                { "type": "match", "match": "category", "match_mode": "any", "match_intent": "same" },
+                { "type": "exclude_current", "exclude_current": true }
+              ]
+            },
+            {
+              "relation": "AND",
+              "rules": [{ "type": "date", "date_unit": "month", "date_range": 1, "date_direction": "within", "date_relative": "post", "date_posts": "post_date" }]
+            }
+          ],
+          "filter_groups_relation": "AND"
+        }
+      },
+      {
         "id": "order-title-asc",
         "title": "Order: Title ASC",
         "description": "Expected all suite posts sorted by title ascending (excluding current).",
@@ -620,6 +750,39 @@
         }
       },
       {
+        "id": "order-author-then-views",
+        "title": "Order: Author ASC then Views DESC",
+        "description": "Expected posts ordered by author first, then views within each author.",
+        "expectedTitles": ["QLE Suite Alpha Red A", "QLE Suite Alpha Blue", "QLE Suite Alpha Red B", "QLE Suite Beta Blue", "QLE Suite Beta Red", "QLE Suite Alpha Red Blue"],
+        "query": {
+          "perPage": 20,
+          "pages": 0,
+          "offset": 0,
+          "postType": "post",
+          "order": "asc",
+          "orderBy": "author",
+          "author": "",
+          "search": "",
+          "exclude": [],
+          "sticky": "",
+          "inherit": false,
+          "order_rules": [
+            { "by": "author", "dir": "asc" },
+            { "by": "views", "dir": "desc" }
+          ],
+          "filter_groups": [
+            {
+              "relation": "AND",
+              "rules": [
+                { "type": "keyword", "keyword_intent": "include", "search": "QLE Suite" },
+                { "type": "exclude_current", "exclude_current": true }
+              ]
+            }
+          ],
+          "filter_groups_relation": "AND"
+        }
+      },
+      {
         "id": "order-views-desc",
         "title": "Order: Views DESC",
         "description": "Expected suite posts sorted by views descending (excluding current).",
@@ -679,7 +842,7 @@
         "id": "combo-tag-views",
         "title": "Combo: Match Tag + Exclude Current + Views DESC",
         "description": "Expected tag-matched suite posts sorted by views descending.",
-        "expectedTitles": ["QLE Suite Alpha Red A", "QLE Suite Beta Blue", "QLE Suite Beta Red", "QLE Suite Alpha Blue", "QLE Suite Alpha Red Blue", "QLE Suite Alpha Red B"],
+        "expectedTitles": ["QLE Suite Alpha Red A", "QLE Suite Beta Blue", "QLE Suite Beta Red", "QLE Suite Alpha Red Blue", "QLE Suite Alpha Blue", "QLE Suite Alpha Red B"],
         "query": {
           "perPage": 20,
           "pages": 0,
