@@ -24,6 +24,34 @@
 		ptsDraggable: { type: 'boolean', default: true },
 	};
 
+	if (wp?.blocks?.registerBlockVariation) {
+		wp.blocks.registerBlockVariation('core/post-template', {
+			name: 'post-template-slider',
+			title: __('Post Template Slider', 'post-template-slider'),
+			description: __('A Post Template preconfigured with slider behavior.', 'post-template-slider'),
+			icon: 'images-alt2',
+			scope: ['inserter'],
+			isActive: ['ptsSlider'],
+			attributes: {
+				ptsSlider: true,
+				ptsSlides: 3,
+				ptsSlidesTablet: 2,
+				ptsSlidesMobile: 1,
+				ptsEqualHeight: true,
+				ptsArrows: true,
+				ptsArrowPosition: 'sides',
+				ptsArrowStyle: 'round',
+				ptsDots: true,
+				ptsLoop: true,
+				ptsAutoplay: false,
+				ptsAutoplayDelay: 5000,
+				ptsPauseOnHover: true,
+				ptsSpeed: 400,
+				ptsDraggable: true,
+			},
+		});
+	}
+
 	const sliderStyle = (attributes) => {
 		const gap = 'var(--wp--style--block-gap, 24px)';
 		const width = (count) => {
@@ -198,6 +226,7 @@
 					...props.wrapperProps,
 					className: [props.wrapperProps?.className, classes].filter(Boolean).join(' '),
 					style: { ...props.wrapperProps?.style, ...sliderStyle(props.attributes) },
+					'data-pts-slider': 'true',
 				},
 			});
 		}, 'withPostTemplateSliderEditorClass')

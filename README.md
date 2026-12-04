@@ -39,6 +39,7 @@ Then run:
 
 ```bash
 node scripts/sync-plugin.mjs
+node scripts/sync-post-template-slider.mjs
 node scripts/seed-test-content.mjs
 node scripts/verify-test-pages.mjs
 ```
