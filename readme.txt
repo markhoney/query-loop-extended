@@ -16,16 +16,20 @@ Query Loop Extended adds a custom variation of the core Query Loop block so you 
 
 Features:
 
-* Relationship filters (children, siblings, parent)
+* Filter Groups UI (AND groups/rules) with a rule-first model
+* Rule types: Relationship, Match, Author, Keyword, Sticky, Pod Relationship, Current Post, Date Range, Meta, Length
 * Matching filters (author, category, tag) with Same/Different intent and Any/All matching for category and tag
-* Sticky post modes (default, only sticky, exclude sticky)
 * Meta key/value filtering with comparator and value type controls
-* Length filtering and ordering for title, excerpt, and content
-* Repeater-style rule builders for multi-order, meta filters, and length filters
+* Length filtering for title, excerpt, and content
+* Sort Rules UI with ordered precedence (`Sort by`, then `Then by`)
+* Ordering by standard fields, tag-count, views, and length-based fields
 * Optional Pods relationship field support
-* Date-range filters relative to current date or current post dates
-* Ordering by standard options, views, and length-based orderings
-* Option to exclude the current post
+
+Architecture notes:
+
+* The plugin stores custom query behavior in `query.filter_groups` and `query.order_rules`.
+* Backend application is rule-driven (no legacy flat filter-field read path).
+* Group/rule composition is designed for native/fast backend query execution.
 
 == Installation ==
 

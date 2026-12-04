@@ -12,7 +12,6 @@
 		innerBlocks: [
 			[
 				'core/post-template',
-				// {layout: {type: 'grid', columns: 3}},
 				{},
 				[['core/group', {}, [['core/post-title'], ['core/post-excerpt']]]],
 			],
@@ -30,35 +29,8 @@
 				exclude: [],
 				sticky: '',
 				inherit: false,
-				relationship: '',
-				relationship_intent: 'include',
-				match: '',
-				match_mode: 'any',
-				match_intent: 'same',
-				author_intent: 'include',
-				sticky_mode: '',
-				keyword_intent: 'include',
-				meta_filter_key: '',
-				meta_filter_compare: '=',
-				meta_filter_value: '',
-				meta_filter_type: 'CHAR',
-				length_field: '',
-				length_min: '',
-				length_max: '',
 				order_rules: [],
-				meta_filters: [],
-				meta_filters_relation: 'AND',
-				length_filters: [],
-				length_filters_relation: 'AND',
 				filter_groups: [],
-				filter_groups_relation: 'AND',
-				pod_relationship: '',
-				exclude_current: false,
-				date_unit: '',
-				date_range: 1,
-				date_direction: 'within',
-				date_relative: 'post',
-				date_posts: 'post_date',
 			},
 		},
 		supports: { // https://developer.wordpress.org/block-editor/reference-guides/block-api/block-supports/
@@ -112,7 +84,7 @@
 		if (props.attributes.namespace !== namespace) return wp.element.createElement(BlockEdit, {key: "edit", ...props});
 		const editorStore = wp.data && wp.data.select ? wp.data.select('core/editor') : null;
 		const currentPostId = editorStore && editorStore.getCurrentPostId ? editorStore.getCurrentPostId() : null;
-		const currentQuery = props.attributes.query || {};
+		const blockQuery = props.attributes.query || {};
 		const validOrderBys = ['menu_order', 'title', 'date', 'modified', 'author', 'rand', 'comment_count', 'tags', 'views', 'title_length', 'content_length'];
 		const authorUsers = wp.data && wp.data.useSelect
 			? wp.data.useSelect((select) => {
@@ -127,209 +99,17 @@
 				.sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || '')))
 				.map((user) => ({label: user.name || `User ${user.id}`, value: String(user.id)}))
 		);
-		const normalizeRelation = (value) => String(value || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND';
-		const toStringValue = (value) => {
-			if (Array.isArray(value)) return value.length ? String(value[0]) : '';
-			return value == null ? '' : String(value);
-		};
-		const normalizeFlatMetaFilters = (sourceQuery) => {
-			const fromArray = Array.isArray(sourceQuery.meta_filters) ? sourceQuery.meta_filters : [];
-			const normalized = fromArray
-				.filter((item) => item && typeof item === 'object' && String(item.key || '').trim() !== '')
-				.map((item) => ({
-					key: String(item.key || ''),
-					compare: String(item.compare || '='),
-					meta_type: String(item.type || item.meta_type || 'CHAR'),
-					value: item.value ?? '',
-				}));
-			if (normalized.length) return normalized;
-			if (String(sourceQuery.meta_filter_key || '').trim() === '') return [];
-			return [{
-				key: String(sourceQuery.meta_filter_key || ''),
-				compare: String(sourceQuery.meta_filter_compare || '='),
-				meta_type: String(sourceQuery.meta_filter_type || 'CHAR'),
-				value: sourceQuery.meta_filter_value ?? '',
-			}];
-		};
-		const normalizeFlatLengthFilters = (sourceQuery) => {
-			const fromArray = Array.isArray(sourceQuery.length_filters) ? sourceQuery.length_filters : [];
-			const normalized = fromArray
-				.filter((item) => item && typeof item === 'object' && item.field)
-				.map((item) => ({
-					field: String(item.field || ''),
-					min: item.min ?? '',
-					max: item.max ?? '',
-				}))
-				.filter((item) => item.field && (item.min !== '' || item.max !== ''));
-			if (normalized.length) return normalized;
-			const field = String(sourceQuery.length_field || '');
-			const min = sourceQuery.length_min ?? '';
-			const max = sourceQuery.length_max ?? '';
-			if (!field || (min === '' && max === '')) return [];
-			return [{field, min, max}];
-		};
-		const buildFilterGroupsFromFlatQuery = (sourceQuery) => {
-			const rules = [];
-			const relationship = toStringValue(sourceQuery.relationship);
-			if (relationship) {
-				rules.push({
-					type: 'relationship',
-					relationship,
-					relationship_intent: sourceQuery.relationship_intent === 'exclude' ? 'exclude' : 'include',
-				});
-			}
-			const match = toStringValue(sourceQuery.match);
-			if (match) {
-				rules.push({
-					type: 'match',
-					match,
-					match_mode: sourceQuery.match_mode === 'all' ? 'all' : 'any',
-					match_intent: sourceQuery.match_intent === 'different' ? 'different' : 'same',
-				});
-			}
-			const author = toStringValue(sourceQuery.author);
-			if (author) {
-				rules.push({
-					type: 'author',
-					author,
-					author_intent: sourceQuery.author_intent === 'exclude' ? 'exclude' : 'include',
-				});
-			}
-			const keyword = toStringValue(sourceQuery.search || sourceQuery.s);
-			if (keyword) {
-				rules.push({
-					type: 'keyword',
-					search: keyword,
-					keyword_intent: sourceQuery.keyword_intent === 'exclude' ? 'exclude' : 'include',
-				});
-			}
-			if (toStringValue(sourceQuery.sticky_mode)) {
-				rules.push({type: 'sticky', sticky_mode: toStringValue(sourceQuery.sticky_mode)});
-			}
-			if (toStringValue(sourceQuery.pod_relationship)) {
-				rules.push({type: 'pod_relationship', pod_relationship: toStringValue(sourceQuery.pod_relationship)});
-			}
-			if (!!sourceQuery.exclude_current) {
-				rules.push({type: 'exclude_current', exclude_current: true});
-			}
-			if (toStringValue(sourceQuery.date_unit)) {
-				rules.push({
-					type: 'date',
-					date_unit: toStringValue(sourceQuery.date_unit),
-					date_range: Number(sourceQuery.date_range || 1),
-					date_direction: toStringValue(sourceQuery.date_direction || 'within'),
-					date_relative: toStringValue(sourceQuery.date_relative || 'post'),
-					date_posts: toStringValue(sourceQuery.date_posts || 'post_date'),
-				});
-			}
-			normalizeFlatMetaFilters(sourceQuery).forEach((metaRule) => {
-				rules.push({
-					type: 'meta',
-					key: metaRule.key,
-					compare: metaRule.compare,
-					meta_type: metaRule.meta_type,
-					value: metaRule.value,
-				});
-			});
-			normalizeFlatLengthFilters(sourceQuery).forEach((lengthRule) => {
-				rules.push({
-					type: 'length',
-					field: lengthRule.field,
-					min: lengthRule.min,
-					max: lengthRule.max,
-				});
-			});
-			return rules.length ? [{relation: 'AND', rules}] : [];
-		};
-
-		const deriveQueryFromRules = (query) => {
-			const nextQuery = {...query};
-			const rawFilterGroups = Array.isArray(nextQuery.filter_groups) ? nextQuery.filter_groups : [];
-			let filterGroups = rawFilterGroups
+		const deriveQueryFromRules = (sourceQuery) => {
+			const nextQuery = {...sourceQuery};
+			const filterGroups = (Array.isArray(nextQuery.filter_groups) ? nextQuery.filter_groups : [])
 				.filter((group) => group && typeof group === 'object')
 				.map((group) => ({
 					relation: 'AND',
 					rules: Array.isArray(group.rules) ? group.rules.filter((rule) => rule && typeof rule === 'object') : [],
 				}))
 				.filter((group) => group.rules.length);
-			if (!filterGroups.length) {
-				filterGroups = buildFilterGroupsFromFlatQuery(nextQuery);
-			}
-			const filterRules = filterGroups
-				.filter((group) => group && Array.isArray(group.rules))
-				.flatMap((group) => group.rules);
-			let orderRules = Array.isArray(nextQuery.order_rules) ? nextQuery.order_rules : [];
-			if (!orderRules.length && toStringValue(nextQuery.orderBy)) {
-				orderRules = [{by: toStringValue(nextQuery.orderBy), dir: toStringValue(nextQuery.order || 'desc')}];
-			}
-			nextQuery.filter_groups_relation = 'AND';
 			nextQuery.filter_groups = filterGroups;
-
-			nextQuery.relationship = '';
-			nextQuery.relationship_intent = 'include';
-			nextQuery.match = '';
-			nextQuery.match_mode = 'any';
-			nextQuery.match_intent = 'same';
-			nextQuery.author = '';
-			nextQuery.author_intent = 'include';
-			nextQuery.search = '';
-			nextQuery.keyword_intent = 'include';
-			nextQuery.sticky_mode = '';
-			nextQuery.pod_relationship = '';
-			nextQuery.exclude_current = false;
-			nextQuery.date_unit = '';
-			nextQuery.date_range = 1;
-			nextQuery.date_direction = 'within';
-			nextQuery.date_relative = 'post';
-			nextQuery.date_posts = 'post_date';
-			nextQuery.meta_filters_relation = normalizeRelation(nextQuery.meta_filters_relation);
-			nextQuery.meta_filters = [];
-			nextQuery.length_filters_relation = normalizeRelation(nextQuery.length_filters_relation);
-			nextQuery.length_filters = [];
-
-			for (const rule of filterRules) {
-				if (!rule || !rule.type) continue;
-				if (rule.type === 'relationship') {
-					nextQuery.relationship = rule.relationship || '';
-					nextQuery.relationship_intent = rule.relationship_intent === 'exclude' ? 'exclude' : 'include';
-				} else if (rule.type === 'match') {
-					nextQuery.match = rule.match || '';
-					nextQuery.match_mode = rule.match_mode || 'any';
-					nextQuery.match_intent = rule.match_intent || 'same';
-				} else if (rule.type === 'author') {
-					nextQuery.author = rule.author || '';
-					nextQuery.author_intent = rule.author_intent === 'exclude' ? 'exclude' : 'include';
-				} else if (rule.type === 'keyword') {
-					nextQuery.search = rule.search || '';
-					nextQuery.keyword_intent = rule.keyword_intent === 'exclude' ? 'exclude' : 'include';
-				} else if (rule.type === 'sticky') {
-					nextQuery.sticky_mode = rule.sticky_mode || '';
-				} else if (rule.type === 'pod_relationship') {
-					nextQuery.pod_relationship = rule.pod_relationship || '';
-				} else if (rule.type === 'exclude_current') {
-					nextQuery.exclude_current = !!rule.exclude_current;
-				} else if (rule.type === 'date') {
-					nextQuery.date_unit = rule.date_unit || '';
-					nextQuery.date_range = Number(rule.date_range || 1);
-					nextQuery.date_direction = rule.date_direction || 'within';
-					nextQuery.date_relative = rule.date_relative || 'post';
-					nextQuery.date_posts = rule.date_posts || 'post_date';
-				} else if (rule.type === 'meta') {
-					nextQuery.meta_filters.push({
-						key: rule.key || '',
-						compare: rule.compare || '=',
-						type: rule.meta_type || 'CHAR',
-						value: rule.value || '',
-					});
-				} else if (rule.type === 'length') {
-					nextQuery.length_filters.push({
-						field: rule.field || 'title',
-						min: rule.min ?? '',
-						max: rule.max ?? '',
-					});
-				}
-			}
-			const normalizedOrderRules = orderRules
+			const normalizedOrderRules = (Array.isArray(nextQuery.order_rules) ? nextQuery.order_rules : [])
 				.filter((rule) => rule)
 				.map((rule) => ({by: rule.by || '', dir: (rule.dir || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc'}));
 			nextQuery.order_rules = normalizedOrderRules;
@@ -339,14 +119,6 @@
 				nextQuery.order = firstValidOrderRule.dir;
 			}
 
-			nextQuery.meta_filter_key = nextQuery.meta_filters[0]?.key || '';
-			nextQuery.meta_filter_compare = nextQuery.meta_filters[0]?.compare || '=';
-			nextQuery.meta_filter_type = nextQuery.meta_filters[0]?.type || 'CHAR';
-			nextQuery.meta_filter_value = nextQuery.meta_filters[0]?.value || '';
-			nextQuery.length_field = nextQuery.length_filters[0]?.field || '';
-			nextQuery.length_min = nextQuery.length_filters[0]?.min ?? '';
-			nextQuery.length_max = nextQuery.length_filters[0]?.max ?? '';
-
 			return nextQuery;
 		};
 
@@ -354,18 +126,17 @@
 			props.setAttributes({query: deriveQueryFromRules({...props.attributes.query, ...patch})});
 		};
 
-		let nextInitial = {...currentQuery};
-		if (currentPostId && nextInitial.post_id !== currentPostId) {
-			nextInitial.post_id = currentPostId;
+		let hydratedQuery = {...blockQuery};
+		if (currentPostId && hydratedQuery.post_id !== currentPostId) {
+			hydratedQuery.post_id = currentPostId;
 		}
-		const normalizedInitial = deriveQueryFromRules(nextInitial);
-		if (JSON.stringify(normalizedInitial) !== JSON.stringify(currentQuery)) {
-			props.setAttributes({query: normalizedInitial});
+		const normalizedQuery = deriveQueryFromRules(hydratedQuery);
+		if (JSON.stringify(normalizedQuery) !== JSON.stringify(blockQuery)) {
+			props.setAttributes({query: normalizedQuery});
 		}
 
-		const query = props.attributes.query || {};
-		const filterGroups = Array.isArray(query.filter_groups) ? query.filter_groups : [];
-		const orderRules = Array.isArray(query.order_rules) ? query.order_rules : [];
+		const filterGroups = Array.isArray(blockQuery.filter_groups) ? blockQuery.filter_groups : [];
+		const orderRules = Array.isArray(blockQuery.order_rules) ? blockQuery.order_rules : [];
 		const addFilterGroup = () => {
 			setQuery({filter_groups: [...filterGroups, {relation: 'AND', rules: [{type: ''}]}]});
 		};
