@@ -136,9 +136,9 @@
 				.filter((group) => group && Array.isArray(group.rules))
 				.flatMap((group) => group.rules);
 			const orderRules = Array.isArray(nextQuery.order_rules) ? nextQuery.order_rules : [];
-			nextQuery.filter_groups_relation = normalizeRelation(nextQuery.filter_groups_relation);
+			nextQuery.filter_groups_relation = 'AND';
 			nextQuery.filter_groups = filterGroups.map((group) => ({
-				relation: normalizeRelation(group?.relation),
+				relation: 'AND',
 				rules: Array.isArray(group?.rules) ? group.rules.filter((rule) => rule && typeof rule === 'object') : [],
 			}));
 
@@ -246,10 +246,6 @@
 		const addFilterGroup = () => {
 			setQuery({filter_groups: [...filterGroups, {relation: 'AND', rules: [{type: ''}]}]});
 		};
-		const updateFilterGroup = (groupIndex, patch) => {
-			const nextGroups = filterGroups.map((group, index) => (index === groupIndex ? {...group, ...patch} : group));
-			setQuery({filter_groups: nextGroups});
-		};
 		const removeFilterGroup = (groupIndex) => {
 			setQuery({filter_groups: filterGroups.filter((_, index) => index !== groupIndex)});
 		};
@@ -301,15 +297,6 @@
 						onClick: addFilterGroup,
 						style: {marginBottom: '10px'},
 					}, 'Add Filter Group'),
-					(filterGroups.length > 1 ? wp.element.createElement(wp.components.SelectControl, {
-						label: 'Between Groups',
-						value: normalizeRelation(query.filter_groups_relation),
-						options: [
-							{label: 'Match all groups (AND)', value: 'AND'},
-							{label: 'Match any group (OR)', value: 'OR'},
-						],
-						onChange: (value) => setQuery({filter_groups_relation: value}),
-					}) : null),
 					(filterGroups.length ? null : wp.element.createElement(wp.components.Notice, {status: 'info', isDismissible: false}, 'Add a filter group to start building conditions.')),
 					...filterGroups.map((group, groupIndex) => wp.element.createElement('div', {key: `filter-group-${groupIndex}`, style: {border: '1px solid #c3c4c7', padding: '10px', marginBottom: '10px', background: '#fff'}}, [
 						wp.element.createElement('div', {style: {display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px'}}, [
@@ -320,15 +307,6 @@
 								onClick: () => removeFilterGroup(groupIndex),
 							}, 'Remove Group'),
 						]),
-						wp.element.createElement(wp.components.SelectControl, {
-							label: 'Within Group',
-							value: normalizeRelation(group.relation),
-							options: [
-								{label: 'Match all rules (AND)', value: 'AND'},
-								{label: 'Match any rule (OR)', value: 'OR'},
-							],
-							onChange: (value) => updateFilterGroup(groupIndex, {relation: value}),
-						}),
 						wp.element.createElement(wp.components.Button, {
 							variant: 'secondary',
 							onClick: () => addFilterRule(groupIndex),
@@ -579,6 +557,7 @@
 						onClick: () => setQuery({order_rules: [...orderRules, {by: '', dir: 'desc'}]}),
 						style: {marginBottom: '10px'},
 					}, 'Add Sort'),
+					(orderRules.length ? null : wp.element.createElement(wp.components.Notice, {status: 'info', isDismissible: false}, 'Add a sort rule to start ordering results.')),
 					...orderRules.map((rule, index) => wp.element.createElement('div', {
 						key: `sort-rule-${index}`,
 						style: {border: '1px solid #ddd', padding: '8px', marginBottom: '8px', background: draggedSortIndex === index ? '#f6f7f7' : '#fff'},

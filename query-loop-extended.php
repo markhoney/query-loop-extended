@@ -158,42 +158,6 @@ function qle_add_meta_query_clause( $query, $clause ) {
 }
 
 /**
- * Normalize an ID list to unique positive integers.
- *
- * @param array $ids ID list.
- * @return array
- */
-function qle_normalize_ids( $ids ) {
-	if ( ! is_array( $ids ) ) {
-		return array();
-	}
-	return array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
-}
-
-/**
- * Intersect two ID sets while preserving first-set order.
- *
- * @param array $left_ids  Left set.
- * @param array $right_ids Right set.
- * @return array
- */
-function qle_intersect_ids( $left_ids, $right_ids ) {
-	$left_ids  = qle_normalize_ids( $left_ids );
-	$right_ids = qle_normalize_ids( $right_ids );
-	if ( empty( $left_ids ) || empty( $right_ids ) ) {
-		return array();
-	}
-	$right_lookup = array_fill_keys( $right_ids, true );
-	$result       = array();
-	foreach ( $left_ids as $id ) {
-		if ( isset( $right_lookup[ $id ] ) ) {
-			$result[] = $id;
-		}
-	}
-	return $result;
-}
-
-/**
  * Build query keys from a single filter rule.
  *
  * @param array $rule Rule data.
@@ -273,64 +237,20 @@ function qle_rule_to_query_patch( $rule ) {
 }
 
 /**
- * Apply grouped filter logic and set post__in accordingly.
+ * Apply grouped filter logic by compiling rule patches into query vars.
  *
  * @param array|object $query Query vars.
- * @param WP_Post      $post  Current post.
  * @param array        $groups Filter groups.
- * @param string       $groups_relation Group relation (AND/OR).
  * @return array|object
  */
-function qle_apply_filter_groups( $query, $post, $groups, $groups_relation ) {
-	$post_type = qle_query_get( $query, 'post_type', qle_query_get( $query, 'postType', $post->post_type ) );
-	if ( empty( $post_type ) ) {
-		$post_type = $post->post_type;
-	}
-	$post_status = qle_query_get( $query, 'post_status', 'publish' );
-	if ( empty( $post_status ) ) {
-		$post_status = 'publish';
-	}
-	$base_args = array(
-		'post_type'        => $post_type,
-		'post_status'      => $post_status,
-		'posts_per_page'   => -1,
-		'fields'           => 'ids',
-		'no_found_rows'    => true,
-		'suppress_filters' => false,
-	);
-	$universe_ids = qle_normalize_ids( get_posts( $base_args ) );
-	if ( empty( $universe_ids ) ) {
-		return qle_query_set( $query, 'post__in', array( 0 ) );
-	}
-
-	$normalized_groups = array();
+function qle_apply_filter_groups( $query, $groups ) {
 	foreach ( $groups as $group ) {
 		if ( ! is_array( $group ) || empty( $group['rules'] ) || ! is_array( $group['rules'] ) ) {
 			continue;
 		}
-		$rules = array();
-		foreach ( $group['rules'] as $rule ) {
-			if ( is_array( $rule ) && ! empty( $rule['type'] ) ) {
-				$rules[] = $rule;
-			}
-		}
-		if ( ! empty( $rules ) ) {
-			$normalized_groups[] = array(
-				'relation' => ( isset( $group['relation'] ) && 'OR' === strtoupper( (string) $group['relation'] ) ) ? 'OR' : 'AND',
-				'rules'    => $rules,
-			);
-		}
-	}
 
-	if ( empty( $normalized_groups ) ) {
-		return $query;
-	}
-
-	$group_ids_result = null;
-	$groups_relation  = 'OR' === strtoupper( (string) $groups_relation ) ? 'OR' : 'AND';
-
-	foreach ( $normalized_groups as $group ) {
-		$rule_ids_result = null;
+		$group_meta_filters   = array();
+		$group_length_filters = array();
 
 		foreach ( $group['rules'] as $rule ) {
 			$rule_patch = qle_rule_to_query_patch( $rule );
@@ -338,47 +258,35 @@ function qle_apply_filter_groups( $query, $post, $groups, $groups_relation ) {
 				continue;
 			}
 
-			$rule_query = array_merge( $base_args, $rule_patch, array( 'qle_skip_filter_groups' => true ) );
-			$rule_query = qle_apply_query_rules( $rule_query, $post );
-			$rule_ids   = qle_normalize_ids( get_posts( $rule_query ) );
+			foreach ( $rule_patch as $key => $value ) {
+				if ( 'meta_filters' === $key ) {
+					if ( is_array( $value ) ) {
+						$group_meta_filters = array_merge( $group_meta_filters, $value );
+					}
+					continue;
+				}
 
-			if ( null === $rule_ids_result ) {
-				$rule_ids_result = $rule_ids;
-			} elseif ( 'OR' === $group['relation'] ) {
-				$rule_ids_result = qle_normalize_ids( array_merge( $rule_ids_result, $rule_ids ) );
-			} else {
-				$rule_ids_result = qle_intersect_ids( $rule_ids_result, $rule_ids );
+				if ( 'length_filters' === $key ) {
+					if ( is_array( $value ) ) {
+						$group_length_filters = array_merge( $group_length_filters, $value );
+					}
+					continue;
+				}
+
+				$query = qle_query_set( $query, $key, $value );
 			}
 		}
 
-		if ( null === $rule_ids_result ) {
-			continue;
+		if ( ! empty( $group_meta_filters ) ) {
+			$existing_meta_filters = qle_normalize_array_value( qle_query_get( $query, 'meta_filters', array() ) );
+			$query = qle_query_set( $query, 'meta_filters', array_merge( $existing_meta_filters, $group_meta_filters ) );
 		}
 
-		if ( null === $group_ids_result ) {
-			$group_ids_result = $rule_ids_result;
-		} elseif ( 'OR' === $groups_relation ) {
-			$group_ids_result = qle_normalize_ids( array_merge( $group_ids_result, $rule_ids_result ) );
-		} else {
-			$group_ids_result = qle_intersect_ids( $group_ids_result, $rule_ids_result );
+		if ( ! empty( $group_length_filters ) ) {
+			$existing_length_filters = qle_normalize_array_value( qle_query_get( $query, 'length_filters', array() ) );
+			$query = qle_query_set( $query, 'length_filters', array_merge( $existing_length_filters, $group_length_filters ) );
 		}
 	}
-
-	if ( null === $group_ids_result ) {
-		return $query;
-	}
-
-	$query = qle_query_set( $query, 'post__in', ! empty( $group_ids_result ) ? $group_ids_result : array( 0 ) );
-	$query = qle_query_set( $query, 'relationship', '' );
-	$query = qle_query_set( $query, 'match', '' );
-	$query = qle_query_set( $query, 'author', '' );
-	$query = qle_query_set( $query, 'search', '' );
-	$query = qle_query_set( $query, 'sticky_mode', '' );
-	$query = qle_query_set( $query, 'pod_relationship', '' );
-	$query = qle_query_set( $query, 'exclude_current', false );
-	$query = qle_query_set( $query, 'date_unit', '' );
-	$query = qle_query_set( $query, 'meta_filters', array() );
-	$query = qle_query_set( $query, 'length_filters', array() );
 
 	return $query;
 }
@@ -391,12 +299,9 @@ function qle_apply_filter_groups( $query, $post, $groups, $groups_relation ) {
  * @return array|object
  */
 function qle_apply_query_rules( $query, $post ) {
-	$skip_filter_groups = qle_query_get( $query, 'qle_skip_filter_groups', false );
-	if ( ! $skip_filter_groups ) {
-		$filter_groups = qle_normalize_array_value( qle_query_get( $query, 'filter_groups', array() ) );
-		if ( ! empty( $filter_groups ) ) {
-			$query = qle_apply_filter_groups( $query, $post, $filter_groups, qle_query_get( $query, 'filter_groups_relation', 'AND' ) );
-		}
+	$filter_groups = qle_normalize_array_value( qle_query_get( $query, 'filter_groups', array() ) );
+	if ( ! empty( $filter_groups ) ) {
+		$query = qle_apply_filter_groups( $query, $filter_groups );
 	}
 
 	$author_intent = qle_query_get( $query, 'author_intent', 'include' );
@@ -431,22 +336,12 @@ function qle_apply_query_rules( $query, $post ) {
 	switch ( $relationship ) {
 		case 'children':
 			if ( 'exclude' === $relationship_intent ) {
-				$children_ids = get_posts(
-					array(
-						'fields'         => 'ids',
-						'post_type'      => qle_query_get( $query, 'post_type', qle_query_get( $query, 'postType', $post->post_type ) ),
-						'post_parent'    => $post->ID,
-						'post_status'    => 'publish',
-						'posts_per_page' => -1,
-					)
-				);
-				if ( ! empty( $children_ids ) ) {
-					$existing_not_in = qle_query_get( $query, 'post__not_in', array() );
-					if ( ! is_array( $existing_not_in ) ) {
-						$existing_not_in = array();
-					}
-					$query = qle_query_set( $query, 'post__not_in', array_values( array_unique( array_merge( $existing_not_in, array_map( 'intval', $children_ids ) ) ) ) );
+				$parent_not_in = qle_query_get( $query, 'post_parent__not_in', array() );
+				if ( ! is_array( $parent_not_in ) ) {
+					$parent_not_in = array();
 				}
+				$parent_not_in[] = (int) $post->ID;
+				$query = qle_query_set( $query, 'post_parent__not_in', array_values( array_unique( array_map( 'intval', $parent_not_in ) ) ) );
 			} else {
 				$query = qle_query_set( $query, 'post_parent', $post->ID );
 			}
@@ -455,22 +350,12 @@ function qle_apply_query_rules( $query, $post ) {
 			$parent_id = wp_get_post_parent_id( $post->ID );
 			if ( $parent_id ) {
 				if ( 'exclude' === $relationship_intent ) {
-					$sibling_ids = get_posts(
-						array(
-							'fields'         => 'ids',
-							'post_type'      => qle_query_get( $query, 'post_type', qle_query_get( $query, 'postType', $post->post_type ) ),
-							'post_parent'    => $parent_id,
-							'post_status'    => 'publish',
-							'posts_per_page' => -1,
-						)
-					);
-					if ( ! empty( $sibling_ids ) ) {
-						$existing_not_in = qle_query_get( $query, 'post__not_in', array() );
-						if ( ! is_array( $existing_not_in ) ) {
-							$existing_not_in = array();
-						}
-						$query = qle_query_set( $query, 'post__not_in', array_values( array_unique( array_merge( $existing_not_in, array_map( 'intval', $sibling_ids ) ) ) ) );
+					$parent_not_in = qle_query_get( $query, 'post_parent__not_in', array() );
+					if ( ! is_array( $parent_not_in ) ) {
+						$parent_not_in = array();
 					}
+					$parent_not_in[] = (int) $parent_id;
+					$query = qle_query_set( $query, 'post_parent__not_in', array_values( array_unique( array_map( 'intval', $parent_not_in ) ) ) );
 				} else {
 					$query = qle_query_set( $query, 'post_parent', $parent_id );
 				}
