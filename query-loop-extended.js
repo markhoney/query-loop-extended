@@ -52,6 +52,8 @@
 				meta_filters_relation: 'AND',
 				length_filters: [],
 				length_filters_relation: 'AND',
+				filter_groups: [],
+				filter_groups_relation: 'AND',
 				pod_relationship: '',
 				exclude_current: false,
 				date_unit: '',
@@ -132,8 +134,18 @@
 
 		const deriveQueryFromRules = (query) => {
 			const nextQuery = {...query};
-			const filterRules = Array.isArray(nextQuery.filter_rules) ? nextQuery.filter_rules : [];
+			const filterGroups = Array.isArray(nextQuery.filter_groups) ? nextQuery.filter_groups : [];
+			const filterRules = filterGroups.length
+				? filterGroups
+					.filter((group) => group && Array.isArray(group.rules))
+					.flatMap((group) => group.rules)
+				: (Array.isArray(nextQuery.filter_rules) ? nextQuery.filter_rules : []);
 			const orderRules = Array.isArray(nextQuery.order_rules) ? nextQuery.order_rules : [];
+			nextQuery.filter_groups_relation = String(nextQuery.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND';
+			nextQuery.filter_groups = filterGroups.map((group) => ({
+				relation: String(group?.relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+				rules: Array.isArray(group?.rules) ? group.rules.filter((rule) => rule && typeof rule === 'object') : [],
+			}));
 
 			nextQuery.relationship = '';
 			nextQuery.relationship_intent = 'include';
@@ -199,6 +211,7 @@
 					});
 				}
 			}
+			nextQuery.filter_rules = filterRules;
 
 			const normalizedOrderRules = orderRules
 				.filter((rule) => rule)
@@ -222,7 +235,14 @@
 		};
 
 		const bootstrapRules = (query) => {
-			if (Array.isArray(query.filter_rules) && query.filter_rules.length) return query;
+			if (Array.isArray(query.filter_groups) && query.filter_groups.length) return query;
+			if (Array.isArray(query.filter_rules) && query.filter_rules.length) {
+				return {
+					...query,
+					filter_groups_relation: String(query.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+					filter_groups: [{relation: 'AND', rules: query.filter_rules}],
+				};
+			}
 			const seededFilters = [];
 			if (query.relationship) seededFilters.push({type: 'relationship', relationship: query.relationship, relationship_intent: query.relationship_intent === 'exclude' ? 'exclude' : 'include'});
 			if (query.match) seededFilters.push({type: 'match', match: query.match, match_mode: query.match_mode || 'any', match_intent: query.match_intent || 'same'});
@@ -242,7 +262,12 @@
 					seededFilters.push({type: 'length', field: length.field || 'title', min: length.min ?? '', max: length.max ?? ''});
 				}
 			}
-			return {...query, filter_rules: seededFilters};
+			return {
+				...query,
+				filter_rules: seededFilters,
+				filter_groups_relation: String(query.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+				filter_groups: seededFilters.length ? [{relation: 'AND', rules: seededFilters}] : [],
+			};
 		};
 
 		const setQuery = (patch) => {
@@ -262,11 +287,43 @@
 		}
 
 		const query = props.attributes.query || {};
-		const filterRules = Array.isArray(query.filter_rules) ? query.filter_rules : [];
+		const filterGroups = Array.isArray(query.filter_groups) ? query.filter_groups : [];
 		const orderRules = Array.isArray(query.order_rules) ? query.order_rules : [];
-		const updateFilterRule = (index, patch) => {
-			const nextRules = filterRules.map((rule, i) => (i === index ? {...rule, ...patch} : rule));
-			setQuery({filter_rules: nextRules});
+		const addFilterGroup = () => {
+			setQuery({filter_groups: [...filterGroups, {relation: 'AND', rules: [{type: ''}]}]});
+		};
+		const updateFilterGroup = (groupIndex, patch) => {
+			const nextGroups = filterGroups.map((group, index) => (index === groupIndex ? {...group, ...patch} : group));
+			setQuery({filter_groups: nextGroups});
+		};
+		const removeFilterGroup = (groupIndex) => {
+			setQuery({filter_groups: filterGroups.filter((_, index) => index !== groupIndex)});
+		};
+		const addFilterRule = (groupIndex) => {
+			const nextGroups = filterGroups.map((group, index) => (index === groupIndex ? {...group, rules: [...(Array.isArray(group.rules) ? group.rules : []), {type: ''}]} : group));
+			setQuery({filter_groups: nextGroups});
+		};
+		const updateFilterRule = (groupIndex, ruleIndex, patch) => {
+			const nextGroups = filterGroups.map((group, index) => {
+				if (index !== groupIndex) return group;
+				const rules = Array.isArray(group.rules) ? group.rules : [];
+				return {
+					...group,
+					rules: rules.map((rule, i) => (i === ruleIndex ? {...rule, ...patch} : rule)),
+				};
+			});
+			setQuery({filter_groups: nextGroups});
+		};
+		const removeFilterRule = (groupIndex, ruleIndex) => {
+			const nextGroups = filterGroups.map((group, index) => {
+				if (index !== groupIndex) return group;
+				const rules = Array.isArray(group.rules) ? group.rules : [];
+				return {
+					...group,
+					rules: rules.filter((_, i) => i !== ruleIndex),
+				};
+			});
+			setQuery({filter_groups: nextGroups});
 		};
 		const updateOrderRule = (index, patch) => {
 			const nextRules = orderRules.map((rule, i) => (i === index ? {...rule, ...patch} : rule));
@@ -287,10 +344,43 @@
 				wp.element.createElement(wp.components.PanelBody, {title: 'Filters', initialOpen: true}, [
 					wp.element.createElement(wp.components.Button, {
 						variant: 'secondary',
-						onClick: () => setQuery({filter_rules: [...filterRules, {type: ''}]}),
+						onClick: addFilterGroup,
 						style: {marginBottom: '10px'},
-					}, 'Add Filter'),
-					...filterRules.map((rule, index) => wp.element.createElement('div', {key: `filter-rule-${index}`, style: {border: '1px solid #ddd', padding: '8px', marginBottom: '8px'}}, [
+					}, 'Add Filter Group'),
+					(filterGroups.length > 1 ? wp.element.createElement(wp.components.SelectControl, {
+						label: 'Between Groups',
+						value: String(query.filter_groups_relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+						options: [
+							{label: 'Match all groups (AND)', value: 'AND'},
+							{label: 'Match any group (OR)', value: 'OR'},
+						],
+						onChange: (value) => setQuery({filter_groups_relation: value}),
+					}) : null),
+					(filterGroups.length ? null : wp.element.createElement(wp.components.Notice, {status: 'info', isDismissible: false}, 'Add a filter group to start building conditions.')),
+					...filterGroups.map((group, groupIndex) => wp.element.createElement('div', {key: `filter-group-${groupIndex}`, style: {border: '1px solid #c3c4c7', padding: '10px', marginBottom: '10px', background: '#fff'}}, [
+						wp.element.createElement('div', {style: {display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px'}}, [
+							wp.element.createElement('strong', {}, `Group ${groupIndex + 1}`),
+							wp.element.createElement(wp.components.Button, {
+								variant: 'secondary',
+								isDestructive: true,
+								onClick: () => removeFilterGroup(groupIndex),
+							}, 'Remove Group'),
+						]),
+						wp.element.createElement(wp.components.SelectControl, {
+							label: 'Within Group',
+							value: String(group.relation || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+							options: [
+								{label: 'Match all rules (AND)', value: 'AND'},
+								{label: 'Match any rule (OR)', value: 'OR'},
+							],
+							onChange: (value) => updateFilterGroup(groupIndex, {relation: value}),
+						}),
+						wp.element.createElement(wp.components.Button, {
+							variant: 'secondary',
+							onClick: () => addFilterRule(groupIndex),
+							style: {marginBottom: '8px'},
+						}, 'Add Filter'),
+						...(Array.isArray(group.rules) ? group.rules : []).map((rule, ruleIndex) => wp.element.createElement('div', {key: `filter-rule-${groupIndex}-${ruleIndex}`, style: {border: '1px solid #ddd', padding: '8px', marginBottom: '8px'}}, [
 						wp.element.createElement(wp.components.SelectControl, {
 							label: 'Filter Type',
 							value: rule.type || '',
@@ -307,7 +397,7 @@
 								{label: 'Meta', value: 'meta'},
 								{label: 'Length', value: 'length'},
 							],
-							onChange: (value) => updateFilterRule(index, {type: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {type: value}),
 						}),
 						(rule.type === 'relationship' ? wp.element.createElement(wp.components.SelectControl, {
 							label: 'Intent',
@@ -316,7 +406,7 @@
 								{label: 'Include only', value: 'include'},
 								{label: 'Exclude', value: 'exclude'},
 							],
-							onChange: (value) => updateFilterRule(index, {relationship_intent: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {relationship_intent: value}),
 						}) : null),
 						(rule.type === 'relationship' ? wp.element.createElement(wp.components.SelectControl, {
 							label: 'Posts that Are',
@@ -327,7 +417,7 @@
 								{label: 'Children', value: 'children'},
 								{label: 'Parents', value: 'parent'},
 							],
-							onChange: (value) => updateFilterRule(index, {relationship: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {relationship: value}),
 						}) : null),
 						(rule.type === 'match' ? wp.element.createElement(wp.element.Fragment, {}, [
 							wp.element.createElement(wp.components.SelectControl, {
@@ -338,7 +428,7 @@
 									{label: 'Categories', value: 'category'},
 									{label: 'Tags', value: 'tag'},
 								],
-								onChange: (value) => updateFilterRule(index, {match: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {match: value}),
 							}),
 							wp.element.createElement(wp.components.SelectControl, {
 								label: 'Match Intent',
@@ -347,7 +437,7 @@
 									{label: 'Same', value: 'same'},
 									{label: 'Different', value: 'different'},
 								],
-								onChange: (value) => updateFilterRule(index, {match_intent: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {match_intent: value}),
 							}),
 							((rule.match === 'category' || rule.match === 'tag') ? wp.element.createElement(wp.components.SelectControl, {
 								label: 'Match Mode',
@@ -356,7 +446,7 @@
 									{label: 'Any', value: 'any'},
 									{label: 'All', value: 'all'},
 								],
-								onChange: (value) => updateFilterRule(index, {match_mode: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {match_mode: value}),
 							}) : null),
 						]) : null),
 						(rule.type === 'author' ? wp.element.createElement(wp.components.SelectControl, {
@@ -366,13 +456,13 @@
 								{label: 'Include only', value: 'include'},
 								{label: 'Exclude', value: 'exclude'},
 							],
-							onChange: (value) => updateFilterRule(index, {author_intent: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {author_intent: value}),
 						}) : null),
 						(rule.type === 'author' ? wp.element.createElement(wp.components.SelectControl, {
 							label: 'Author',
 							value: rule.author || '',
 							options: authorOptions,
-							onChange: (value) => updateFilterRule(index, {author: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {author: value}),
 						}) : null),
 						(rule.type === 'keyword' ? wp.element.createElement(wp.components.SelectControl, {
 							label: 'Intent',
@@ -381,12 +471,12 @@
 								{label: 'Include only', value: 'include'},
 								{label: 'Exclude', value: 'exclude'},
 							],
-							onChange: (value) => updateFilterRule(index, {keyword_intent: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {keyword_intent: value}),
 						}) : null),
 						(rule.type === 'keyword' ? wp.element.createElement(wp.components.TextControl, {
 							label: 'Keyword',
 							value: rule.search || '',
-							onChange: (value) => updateFilterRule(index, {search: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {search: value}),
 						}) : null),
 						(rule.type === 'sticky' ? wp.element.createElement(wp.components.SelectControl, {
 							label: 'Sticky Posts',
@@ -395,17 +485,17 @@
 								{label: 'Only Sticky', value: 'only'},
 								{label: 'Exclude Sticky', value: 'exclude'},
 							],
-							onChange: (value) => updateFilterRule(index, {sticky_mode: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {sticky_mode: value}),
 						}) : null),
 						(rule.type === 'pod_relationship' ? wp.element.createElement(wp.components.TextControl, {
 							label: 'Pod Relationship Field',
 							value: rule.pod_relationship || '',
-							onChange: (value) => updateFilterRule(index, {pod_relationship: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {pod_relationship: value}),
 						}) : null),
 						(rule.type === 'exclude_current' ? wp.element.createElement(wp.components.ToggleControl, {
 							label: 'Exclude',
 							checked: rule.exclude_current !== false,
-							onChange: (value) => updateFilterRule(index, {exclude_current: value}),
+							onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {exclude_current: value}),
 						}) : null),
 						(rule.type === 'date' ? wp.element.createElement(wp.element.Fragment, {}, [
 							wp.element.createElement(wp.components.SelectControl, {
@@ -418,14 +508,14 @@
 									{label: 'Months', value: 'month'},
 									{label: 'Years', value: 'year'},
 								],
-								onChange: (value) => updateFilterRule(index, {date_unit: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {date_unit: value}),
 							}),
 							wp.element.createElement(wp.components.RangeControl, {
 								label: 'Date Range',
 								min: 1,
 								max: 24,
 								value: Number(rule.date_range || 1),
-								onChange: (value) => updateFilterRule(index, {date_range: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {date_range: value}),
 							}),
 							wp.element.createElement(wp.components.SelectControl, {
 								label: 'Direction',
@@ -435,7 +525,7 @@
 									{label: 'Before', value: 'before'},
 									{label: 'After', value: 'after'},
 								],
-								onChange: (value) => updateFilterRule(index, {date_direction: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {date_direction: value}),
 							}),
 							wp.element.createElement(wp.components.SelectControl, {
 								label: 'Reference Date',
@@ -445,7 +535,7 @@
 									{label: "This Post's Published Date", value: 'post'},
 									{label: "This Post's Modified Date", value: 'modified'},
 								],
-								onChange: (value) => updateFilterRule(index, {date_relative: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {date_relative: value}),
 							}),
 							wp.element.createElement(wp.components.SelectControl, {
 								label: 'Compare Against',
@@ -454,14 +544,14 @@
 									{label: 'Published Date', value: 'post_date'},
 									{label: 'Modified Date', value: 'post_modified'},
 								],
-								onChange: (value) => updateFilterRule(index, {date_posts: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {date_posts: value}),
 							}),
 						]) : null),
 						(rule.type === 'meta' ? wp.element.createElement(wp.element.Fragment, {}, [
 							wp.element.createElement(wp.components.TextControl, {
 								label: 'Meta Key',
 								value: rule.key || '',
-								onChange: (value) => updateFilterRule(index, {key: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {key: value}),
 							}),
 							wp.element.createElement(wp.components.SelectControl, {
 								label: 'Comparator',
@@ -478,7 +568,7 @@
 									{label: 'Exists', value: 'EXISTS'},
 									{label: 'Does Not Exist', value: 'NOT EXISTS'},
 								],
-								onChange: (value) => updateFilterRule(index, {compare: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {compare: value}),
 							}),
 							wp.element.createElement(wp.components.SelectControl, {
 								label: 'Type',
@@ -490,12 +580,12 @@
 									{label: 'Date Time', value: 'DATETIME'},
 									{label: 'Time', value: 'TIME'},
 								],
-								onChange: (value) => updateFilterRule(index, {meta_type: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {meta_type: value}),
 							}),
 							((rule.compare === 'EXISTS' || rule.compare === 'NOT EXISTS') ? null : wp.element.createElement(wp.components.TextControl, {
 								label: 'Value',
 								value: rule.value || '',
-								onChange: (value) => updateFilterRule(index, {value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {value}),
 							})),
 						]) : null),
 						(rule.type === 'length' ? wp.element.createElement(wp.element.Fragment, {}, [
@@ -507,24 +597,25 @@
 									{label: 'Excerpt', value: 'excerpt'},
 									{label: 'Content', value: 'content'},
 								],
-								onChange: (value) => updateFilterRule(index, {field: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {field: value}),
 							}),
 							wp.element.createElement(wp.components.TextControl, {
 								label: 'Min Length',
 								value: rule.min ?? '',
-								onChange: (value) => updateFilterRule(index, {min: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {min: value}),
 							}),
 							wp.element.createElement(wp.components.TextControl, {
 								label: 'Max Length',
 								value: rule.max ?? '',
-								onChange: (value) => updateFilterRule(index, {max: value}),
+								onChange: (value) => updateFilterRule(groupIndex, ruleIndex, {max: value}),
 							}),
 						]) : null),
 						wp.element.createElement(wp.components.Button, {
 							variant: 'secondary',
 							isDestructive: true,
-							onClick: () => setQuery({filter_rules: filterRules.filter((_, i) => i !== index)}),
+							onClick: () => removeFilterRule(groupIndex, ruleIndex),
 						}, 'Remove Filter'),
+						])),
 					])),
 				]),
 
@@ -547,7 +638,7 @@
 						},
 						onDragEnd: () => setDraggedSortIndex(null),
 					}, [
-						wp.element.createElement('div', {style: {fontWeight: 600, marginBottom: '8px'}}, index === 0 ? 'Sort by' : `Then by (${index + 1})`),
+						wp.element.createElement('div', {style: {fontWeight: 600, marginBottom: '8px'}}, index === 0 ? 'Sort by' : 'Then by'),
 						wp.element.createElement(wp.components.SelectControl, {
 							label: index === 0 ? 'Sort by' : 'Then by',
 							value: rule.by || '',

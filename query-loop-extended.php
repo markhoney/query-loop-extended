@@ -158,6 +158,232 @@ function qle_add_meta_query_clause( $query, $clause ) {
 }
 
 /**
+ * Normalize an ID list to unique positive integers.
+ *
+ * @param array $ids ID list.
+ * @return array
+ */
+function qle_normalize_ids( $ids ) {
+	if ( ! is_array( $ids ) ) {
+		return array();
+	}
+	return array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+}
+
+/**
+ * Intersect two ID sets while preserving first-set order.
+ *
+ * @param array $left_ids  Left set.
+ * @param array $right_ids Right set.
+ * @return array
+ */
+function qle_intersect_ids( $left_ids, $right_ids ) {
+	$left_ids  = qle_normalize_ids( $left_ids );
+	$right_ids = qle_normalize_ids( $right_ids );
+	if ( empty( $left_ids ) || empty( $right_ids ) ) {
+		return array();
+	}
+	$right_lookup = array_fill_keys( $right_ids, true );
+	$result       = array();
+	foreach ( $left_ids as $id ) {
+		if ( isset( $right_lookup[ $id ] ) ) {
+			$result[] = $id;
+		}
+	}
+	return $result;
+}
+
+/**
+ * Build query keys from a single filter rule.
+ *
+ * @param array $rule Rule data.
+ * @return array
+ */
+function qle_rule_to_query_patch( $rule ) {
+	if ( ! is_array( $rule ) || empty( $rule['type'] ) ) {
+		return array();
+	}
+
+	switch ( $rule['type'] ) {
+		case 'relationship':
+			return array(
+				'relationship'        => isset( $rule['relationship'] ) ? (string) $rule['relationship'] : '',
+				'relationship_intent' => isset( $rule['relationship_intent'] ) ? (string) $rule['relationship_intent'] : 'include',
+			);
+		case 'match':
+			return array(
+				'match'        => isset( $rule['match'] ) ? (string) $rule['match'] : '',
+				'match_mode'   => isset( $rule['match_mode'] ) ? (string) $rule['match_mode'] : 'any',
+				'match_intent' => isset( $rule['match_intent'] ) ? (string) $rule['match_intent'] : 'same',
+			);
+		case 'author':
+			return array(
+				'author'        => isset( $rule['author'] ) ? (string) $rule['author'] : '',
+				'author_intent' => isset( $rule['author_intent'] ) ? (string) $rule['author_intent'] : 'include',
+			);
+		case 'keyword':
+			return array(
+				'search'         => isset( $rule['search'] ) ? (string) $rule['search'] : '',
+				'keyword_intent' => isset( $rule['keyword_intent'] ) ? (string) $rule['keyword_intent'] : 'include',
+			);
+		case 'sticky':
+			return array(
+				'sticky_mode' => isset( $rule['sticky_mode'] ) ? (string) $rule['sticky_mode'] : '',
+			);
+		case 'pod_relationship':
+			return array(
+				'pod_relationship' => isset( $rule['pod_relationship'] ) ? (string) $rule['pod_relationship'] : '',
+			);
+		case 'exclude_current':
+			return array(
+				'exclude_current' => ! empty( $rule['exclude_current'] ),
+			);
+		case 'date':
+			return array(
+				'date_unit'      => isset( $rule['date_unit'] ) ? (string) $rule['date_unit'] : '',
+				'date_range'     => isset( $rule['date_range'] ) ? (int) $rule['date_range'] : 1,
+				'date_direction' => isset( $rule['date_direction'] ) ? (string) $rule['date_direction'] : 'within',
+				'date_relative'  => isset( $rule['date_relative'] ) ? (string) $rule['date_relative'] : 'post',
+				'date_posts'     => isset( $rule['date_posts'] ) ? (string) $rule['date_posts'] : 'post_date',
+			);
+		case 'meta':
+			return array(
+				'meta_filters' => array(
+					array(
+						'key'     => isset( $rule['key'] ) ? (string) $rule['key'] : '',
+						'compare' => isset( $rule['compare'] ) ? (string) $rule['compare'] : '=',
+						'type'    => isset( $rule['meta_type'] ) ? (string) $rule['meta_type'] : 'CHAR',
+						'value'   => isset( $rule['value'] ) ? (string) $rule['value'] : '',
+					),
+				),
+			);
+		case 'length':
+			return array(
+				'length_filters' => array(
+					array(
+						'field' => isset( $rule['field'] ) ? (string) $rule['field'] : 'title',
+						'min'   => isset( $rule['min'] ) ? $rule['min'] : '',
+						'max'   => isset( $rule['max'] ) ? $rule['max'] : '',
+					),
+				),
+			);
+	}
+
+	return array();
+}
+
+/**
+ * Apply grouped filter logic and set post__in accordingly.
+ *
+ * @param array|object $query Query vars.
+ * @param WP_Post      $post  Current post.
+ * @param array        $groups Filter groups.
+ * @param string       $groups_relation Group relation (AND/OR).
+ * @return array|object
+ */
+function qle_apply_filter_groups( $query, $post, $groups, $groups_relation ) {
+	$post_type = qle_query_get( $query, 'post_type', qle_query_get( $query, 'postType', $post->post_type ) );
+	if ( empty( $post_type ) ) {
+		$post_type = $post->post_type;
+	}
+	$post_status = qle_query_get( $query, 'post_status', 'publish' );
+	if ( empty( $post_status ) ) {
+		$post_status = 'publish';
+	}
+	$base_args = array(
+		'post_type'        => $post_type,
+		'post_status'      => $post_status,
+		'posts_per_page'   => -1,
+		'fields'           => 'ids',
+		'no_found_rows'    => true,
+		'suppress_filters' => false,
+	);
+	$universe_ids = qle_normalize_ids( get_posts( $base_args ) );
+	if ( empty( $universe_ids ) ) {
+		return qle_query_set( $query, 'post__in', array( 0 ) );
+	}
+
+	$normalized_groups = array();
+	foreach ( $groups as $group ) {
+		if ( ! is_array( $group ) || empty( $group['rules'] ) || ! is_array( $group['rules'] ) ) {
+			continue;
+		}
+		$rules = array();
+		foreach ( $group['rules'] as $rule ) {
+			if ( is_array( $rule ) && ! empty( $rule['type'] ) ) {
+				$rules[] = $rule;
+			}
+		}
+		if ( ! empty( $rules ) ) {
+			$normalized_groups[] = array(
+				'relation' => ( isset( $group['relation'] ) && 'OR' === strtoupper( (string) $group['relation'] ) ) ? 'OR' : 'AND',
+				'rules'    => $rules,
+			);
+		}
+	}
+
+	if ( empty( $normalized_groups ) ) {
+		return $query;
+	}
+
+	$group_ids_result = null;
+	$groups_relation  = 'OR' === strtoupper( (string) $groups_relation ) ? 'OR' : 'AND';
+
+	foreach ( $normalized_groups as $group ) {
+		$rule_ids_result = null;
+
+		foreach ( $group['rules'] as $rule ) {
+			$rule_patch = qle_rule_to_query_patch( $rule );
+			if ( empty( $rule_patch ) ) {
+				continue;
+			}
+
+			$rule_query = array_merge( $base_args, $rule_patch, array( 'qle_skip_filter_groups' => true ) );
+			$rule_query = qle_apply_query_rules( $rule_query, $post );
+			$rule_ids   = qle_normalize_ids( get_posts( $rule_query ) );
+
+			if ( null === $rule_ids_result ) {
+				$rule_ids_result = $rule_ids;
+			} elseif ( 'OR' === $group['relation'] ) {
+				$rule_ids_result = qle_normalize_ids( array_merge( $rule_ids_result, $rule_ids ) );
+			} else {
+				$rule_ids_result = qle_intersect_ids( $rule_ids_result, $rule_ids );
+			}
+		}
+
+		if ( null === $rule_ids_result ) {
+			continue;
+		}
+
+		if ( null === $group_ids_result ) {
+			$group_ids_result = $rule_ids_result;
+		} elseif ( 'OR' === $groups_relation ) {
+			$group_ids_result = qle_normalize_ids( array_merge( $group_ids_result, $rule_ids_result ) );
+		} else {
+			$group_ids_result = qle_intersect_ids( $group_ids_result, $rule_ids_result );
+		}
+	}
+
+	if ( null === $group_ids_result ) {
+		return $query;
+	}
+
+	$query = qle_query_set( $query, 'post__in', ! empty( $group_ids_result ) ? $group_ids_result : array( 0 ) );
+	$query = qle_query_set( $query, 'relationship', '' );
+	$query = qle_query_set( $query, 'match', '' );
+	$query = qle_query_set( $query, 'author', '' );
+	$query = qle_query_set( $query, 'search', '' );
+	$query = qle_query_set( $query, 'sticky_mode', '' );
+	$query = qle_query_set( $query, 'pod_relationship', '' );
+	$query = qle_query_set( $query, 'exclude_current', false );
+	$query = qle_query_set( $query, 'date_unit', '' );
+	$query = qle_query_set( $query, 'meta_filters', array() );
+	$query = qle_query_set( $query, 'length_filters', array() );
+
+	return $query;
+}
+
+/**
  * Applies filtering rules to query vars.
  *
  * @param array|object $query Query vars.
@@ -165,6 +391,14 @@ function qle_add_meta_query_clause( $query, $clause ) {
  * @return array|object
  */
 function qle_apply_query_rules( $query, $post ) {
+	$skip_filter_groups = qle_query_get( $query, 'qle_skip_filter_groups', false );
+	if ( ! $skip_filter_groups ) {
+		$filter_groups = qle_normalize_array_value( qle_query_get( $query, 'filter_groups', array() ) );
+		if ( ! empty( $filter_groups ) ) {
+			$query = qle_apply_filter_groups( $query, $post, $filter_groups, qle_query_get( $query, 'filter_groups_relation', 'AND' ) );
+		}
+	}
+
 	$author_intent = qle_query_get( $query, 'author_intent', 'include' );
 	if ( 'only' === $author_intent ) {
 		$author_intent = 'include';
@@ -635,7 +869,7 @@ function qle_filter_query_loop_vars( $query, $block ) {
 	if ( ! empty( $context_query ) ) {
 		$block_query = array_merge( $context_query, $block_query );
 	}
-	$qle_keys        = array( 'author_intent', 'relationship', 'relationship_intent', 'match', 'match_mode', 'match_intent', 'keyword_intent', 'sticky_mode', 'meta_filter_key', 'meta_filter_compare', 'meta_filter_value', 'meta_filter_type', 'meta_filters', 'meta_filters_relation', 'length_field', 'length_min', 'length_max', 'length_filters', 'length_filters_relation', 'pod_relationship', 'exclude_current', 'date_unit', 'date_range', 'date_direction', 'date_relative', 'date_posts', 'orderBy', 'order_rules' );
+	$qle_keys        = array( 'author_intent', 'relationship', 'relationship_intent', 'match', 'match_mode', 'match_intent', 'keyword_intent', 'sticky_mode', 'meta_filter_key', 'meta_filter_compare', 'meta_filter_value', 'meta_filter_type', 'meta_filters', 'meta_filters_relation', 'length_field', 'length_min', 'length_max', 'length_filters', 'length_filters_relation', 'filter_groups', 'filter_groups_relation', 'pod_relationship', 'exclude_current', 'date_unit', 'date_range', 'date_direction', 'date_relative', 'date_posts', 'orderBy', 'order_rules' );
 	$has_qle_args    = false;
 
 	foreach ( $qle_keys as $key ) {
@@ -708,6 +942,8 @@ function qle_filter_rest_query_vars( $args, $request ) {
 		'length_max'      => $request->get_param( 'length_max' ),
 		'length_filters'  => $request->get_param( 'length_filters' ),
 		'length_filters_relation' => $request->get_param( 'length_filters_relation' ),
+		'filter_groups'   => $request->get_param( 'filter_groups' ),
+		'filter_groups_relation' => $request->get_param( 'filter_groups_relation' ),
 		'pod_relationship'=> $request->get_param( 'pod_relationship' ),
 		'exclude_current' => $request->get_param( 'exclude_current' ),
 		'date_unit'       => $request->get_param( 'date_unit' ),
@@ -742,6 +978,8 @@ function qle_filter_rest_query_vars( $args, $request ) {
 		$merged['length_max'],
 		$merged['length_filters'],
 		$merged['length_filters_relation'],
+		$merged['filter_groups'],
+		$merged['filter_groups_relation'],
 		$merged['pod_relationship'],
 		$merged['exclude_current'],
 		$merged['date_unit'],
