@@ -9,6 +9,9 @@ const fixturesPath = path.join(rootDir, 'scripts', 'test-pages.json');
 const fixtures = JSON.parse(await fs.readFile(fixturesPath, 'utf8'));
 
 const pluginSlug = fixtures?.plugin?.slug || 'query-loop-extended';
+const pluginSourceDir = fixtures?.plugin?.sourceDir
+	? path.join(rootDir, fixtures.plugin.sourceDir)
+	: rootDir;
 const pluginFiles = Array.isArray(fixtures?.plugin?.files) ? fixtures.plugin.files : [];
 
 if (!pluginFiles.length) {
@@ -16,7 +19,7 @@ if (!pluginFiles.length) {
 }
 
 for (const relativePath of pluginFiles) {
-	const absPath = path.join(rootDir, relativePath);
+	const absPath = path.join(pluginSourceDir, relativePath);
 	try {
 		await fs.access(absPath);
 	} catch {
@@ -33,7 +36,7 @@ await fs.mkdir(stageDir, { recursive: true });
 await fs.rm(zipPath, { force: true });
 
 for (const relativePath of pluginFiles) {
-	const sourcePath = path.join(rootDir, relativePath);
+	const sourcePath = path.join(pluginSourceDir, relativePath);
 	const targetPath = path.join(stageDir, relativePath);
 	await fs.mkdir(path.dirname(targetPath), { recursive: true });
 	await fs.copyFile(sourcePath, targetPath);

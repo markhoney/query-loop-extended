@@ -2,6 +2,7 @@
   "plugin": {
     "slug": "query-loop-extended",
     "id": "query-loop-extended/query-loop-extended",
+    "sourceDir": "plugins/query-loop-extended",
     "files": [
       "query-loop-extended.php",
       "query-loop-extended.js",

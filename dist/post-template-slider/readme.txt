@@ -16,9 +16,9 @@ Post Template Slider adds a **Post Slider** panel to the Post Template block use
 
 Features:
 
+* Native WordPress controls for colors, gradients, typography, alignment, spacing, block gap, borders, radius, shadow and dimensions
 * Separate desktop, tablet and mobile slide counts
-* Adjustable slide gap and content alignment
-* Equal-height slides and featured-image aspect ratios
+* Equal-height slides
 * Arrow and dot navigation
 * Side or below-slide arrows
 * Looping, autoplay, reduced-motion support and hover/focus pause
@@ -32,6 +32,7 @@ Features:
 1. Upload the `post-template-slider` directory to `/wp-content/plugins/`.
 2. Activate **Post Template Slider** in WordPress.
 3. Insert a Query Loop, select its Post Template block and enable **Post Slider** in the sidebar.
+4. Use the normal **Styles** and **Dimensions** panels to format the slider container. Configure individual slide content by styling the existing child blocks.
 
 == Frequently Asked Questions ==
 

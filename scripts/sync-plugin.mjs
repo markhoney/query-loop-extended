@@ -129,6 +129,7 @@ if (!sitePath) {
 
 const dryRun = asBool(args.dryRun);
 const pluginSlug = fixtures.plugin.slug;
+const pluginSourceDir = fixtures?.plugin?.sourceDir ? path.resolve(fixtures.plugin.sourceDir) : process.cwd();
 const pluginFiles = fixtures.plugin.files;
 const pluginTargetDir = path.join(sitePath, 'wp-content', 'plugins', pluginSlug);
 
@@ -143,7 +144,7 @@ if (dryRun) {
 await fs.mkdir(pluginTargetDir, { recursive: true });
 
 for (const rel of pluginFiles) {
-	const sourcePath = path.resolve(rel);
+	const sourcePath = path.join(pluginSourceDir, rel);
 	const targetPath = path.join(pluginTargetDir, rel);
 	const targetDir = path.dirname(targetPath);
 	await fs.mkdir(targetDir, { recursive: true });

@@ -16,26 +16,80 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Enable native block supports on the server for Post Template.
+ *
+ * @param array  $args Block type arguments.
+ * @param string $name Block type name.
+ * @return array
+ */
+function pts_register_post_template_supports( $args, $name ) {
+	if ( 'core/post-template' !== $name ) {
+		return $args;
+	}
+
+	$supports = isset( $args['supports'] ) && is_array( $args['supports'] ) ? $args['supports'] : array();
+	$args['supports'] = array_replace_recursive(
+		$supports,
+		array(
+			'align'      => true,
+			'anchor'     => true,
+			'shadow'     => true,
+			'color'      => array(
+				'background' => true,
+				'gradients'  => true,
+				'link'       => true,
+				'text'       => true,
+			),
+			'border'     => array(
+				'color'  => true,
+				'radius' => true,
+				'style'  => true,
+				'width'  => true,
+			),
+			'dimensions' => array(
+				'minHeight' => true,
+			),
+			'spacing'    => array(
+				'blockGap' => true,
+				'margin'   => true,
+				'padding'  => true,
+			),
+			'typography' => array(
+				'fontSize'       => true,
+				'letterSpacing'  => true,
+				'lineHeight'     => true,
+				'textAlign'      => true,
+				'textDecoration' => true,
+				'textTransform'  => true,
+			),
+		)
+	);
+
+	return $args;
+}
+add_filter( 'register_block_type_args', 'pts_register_post_template_supports', 8, 2 );
+
+/**
  * Build the CSS variables used by a slider.
  *
  * @param array $attributes Block attributes.
  * @return array
  */
 function pts_get_slider_styles( $attributes ) {
-	$gap           = isset( $attributes['ptsGap'] ) ? max( 0, min( 96, (int) $attributes['ptsGap'] ) ) : 24;
 	$slides        = isset( $attributes['ptsSlides'] ) ? max( 1, min( 6, (int) $attributes['ptsSlides'] ) ) : 3;
 	$slides_tablet = isset( $attributes['ptsSlidesTablet'] ) ? max( 1, min( 6, (int) $attributes['ptsSlidesTablet'] ) ) : 2;
 	$slides_mobile = isset( $attributes['ptsSlidesMobile'] ) ? max( 1, min( 6, (int) $attributes['ptsSlidesMobile'] ) ) : 1;
 
-	$slide_width = static function ( $count ) use ( $gap ) {
-		$percentage = 100 / $count;
-		$subtract   = $gap * ( $count - 1 ) / $count;
+	$slide_width = static function ( $count ) {
+		if ( 1 === $count ) {
+			return '100%';
+		}
 
-		return sprintf( 'calc(%.6f%% - %.6fpx)', $percentage, $subtract );
+		$gaps = array_fill( 0, $count - 1, 'var(--wp--style--block-gap, 24px)' );
+		return sprintf( 'calc((100%% - %s) / %d)', implode( ' - ', $gaps ), $count );
 	};
 
 	return array(
-		'--pts-gap'                => $gap . 'px',
 		'--pts-slide-width'        => $slide_width( $slides ),
 		'--pts-slide-width-tablet' => $slide_width( $slides_tablet ),
 		'--pts-slide-width-mobile' => $slide_width( $slides_mobile ),
@@ -69,7 +123,6 @@ function pts_render_post_template( $block_content, $block ) {
 	$processor->set_attribute( 'style', trim( $current_style . ';' . implode( ';', $style_parts ), ';' ) );
 	$processor->add_class( 'pts-slider' );
 	$processor->add_class( ! empty( $attributes['ptsEqualHeight'] ) ? 'pts-slider--equal-height' : 'pts-slider--natural-height' );
-	$processor->add_class( 'pts-slider--align-' . sanitize_html_class( $attributes['ptsAlignment'] ?? 'start' ) );
 	$processor->add_class( 'pts-slider--arrows-' . sanitize_html_class( $attributes['ptsArrowPosition'] ?? 'sides' ) );
 	$processor->set_attribute( 'data-pts-slider', 'true' );
 	$processor->set_attribute( 'data-pts-loop', ! empty( $attributes['ptsLoop'] ) ? 'true' : 'false' );
@@ -80,7 +133,6 @@ function pts_render_post_template( $block_content, $block ) {
 	$processor->set_attribute( 'data-pts-dots', ! empty( $attributes['ptsDots'] ) ? 'true' : 'false' );
 	$processor->set_attribute( 'data-pts-pause-hover', ! empty( $attributes['ptsPauseOnHover'] ) ? 'true' : 'false' );
 	$processor->set_attribute( 'data-pts-draggable', ! empty( $attributes['ptsDraggable'] ) ? 'true' : 'false' );
-	$processor->set_attribute( 'data-pts-image-ratio', sanitize_key( $attributes['ptsImageRatio'] ?? 'auto' ) );
 	$processor->set_attribute( 'data-pts-arrow-style', sanitize_key( $attributes['ptsArrowStyle'] ?? 'round' ) );
 	$processor->set_attribute( 'aria-roledescription', 'carousel' );
 

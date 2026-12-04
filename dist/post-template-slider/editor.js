@@ -11,10 +11,7 @@
 		ptsSlides: { type: 'number', default: 3 },
 		ptsSlidesTablet: { type: 'number', default: 2 },
 		ptsSlidesMobile: { type: 'number', default: 1 },
-		ptsGap: { type: 'number', default: 24 },
-		ptsAlignment: { type: 'string', default: 'start' },
 		ptsEqualHeight: { type: 'boolean', default: true },
-		ptsImageRatio: { type: 'string', default: 'auto' },
 		ptsArrows: { type: 'boolean', default: true },
 		ptsArrowPosition: { type: 'string', default: 'sides' },
 		ptsArrowStyle: { type: 'string', default: 'round' },
@@ -28,10 +25,12 @@
 	};
 
 	const sliderStyle = (attributes) => {
-		const gap = Number(attributes.ptsGap ?? 24);
-		const width = (count) => `calc(${100 / count}% - ${(gap * (count - 1)) / count}px)`;
+		const gap = 'var(--wp--style--block-gap, 24px)';
+		const width = (count) => {
+			const gaps = Array.from({ length: Math.max(0, count - 1) }, () => gap);
+			return count === 1 ? '100%' : `calc((100% - ${gaps.join(' - ')}) / ${count})`;
+		};
 		return {
-			'--pts-gap': `${gap}px`,
 			'--pts-slide-width': width(Number(attributes.ptsSlides ?? 3)),
 			'--pts-slide-width-tablet': width(Number(attributes.ptsSlidesTablet ?? 2)),
 			'--pts-slide-width-mobile': width(Number(attributes.ptsSlidesMobile ?? 1)),
@@ -42,7 +41,49 @@
 		'blocks.registerBlockType',
 		'post-template-slider/attributes',
 		(settings, name) => name === 'core/post-template'
-			? { ...settings, attributes: { ...settings.attributes, ...defaults } }
+			? {
+				...settings,
+				attributes: { ...settings.attributes, ...defaults },
+				supports: {
+					...settings.supports,
+					align: true,
+					anchor: true,
+					shadow: true,
+					color: {
+						...settings.supports?.color,
+						background: true,
+						gradients: true,
+						link: true,
+						text: true,
+					},
+					border: {
+						...settings.supports?.border,
+						color: true,
+						radius: true,
+						style: true,
+						width: true,
+					},
+					dimensions: {
+						...settings.supports?.dimensions,
+						minHeight: true,
+					},
+					spacing: {
+						...settings.supports?.spacing,
+						blockGap: true,
+						margin: true,
+						padding: true,
+					},
+					typography: {
+						...settings.supports?.typography,
+						fontSize: true,
+						lineHeight: true,
+						letterSpacing: true,
+						textAlign: true,
+						textDecoration: true,
+						textTransform: true,
+					},
+				},
+			}
 			: settings
 	);
 
@@ -87,34 +128,7 @@
 								min: 1, max: 6, value: attributes.ptsSlidesMobile,
 								onChange: (value) => set('ptsSlidesMobile', value),
 							}),
-							createElement(RangeControl, {
-								label: __('Gap', 'post-template-slider'),
-								min: 0, max: 96, value: attributes.ptsGap,
-								onChange: (value) => set('ptsGap', value),
-							}),
-							createElement(SelectControl, {
-								label: __('Content alignment', 'post-template-slider'),
-								value: attributes.ptsAlignment,
-								options: [
-									{ label: __('Start', 'post-template-slider'), value: 'start' },
-									{ label: __('Center', 'post-template-slider'), value: 'center' },
-									{ label: __('End', 'post-template-slider'), value: 'end' },
-								],
-								onChange: (value) => set('ptsAlignment', value),
-							}),
 							toggle('ptsEqualHeight', __('Equal slide heights', 'post-template-slider')),
-							createElement(SelectControl, {
-								label: __('Featured image ratio', 'post-template-slider'),
-								value: attributes.ptsImageRatio,
-								options: [
-									{ label: __('Original', 'post-template-slider'), value: 'auto' },
-									{ label: '1:1', value: '1-1' },
-									{ label: '4:3', value: '4-3' },
-									{ label: '3:2', value: '3-2' },
-									{ label: '16:9', value: '16-9' },
-								],
-								onChange: (value) => set('ptsImageRatio', value),
-							})
 						)
 					),
 					attributes.ptsSlider && createElement(PanelBody, {
@@ -174,11 +188,9 @@
 				return createElement(BlockListBlock, props);
 			}
 			const classes = [
-				props.className,
 				'pts-slider',
 				'pts-slider--editor',
 				props.attributes.ptsEqualHeight ? 'pts-slider--equal-height' : 'pts-slider--natural-height',
-				`pts-slider--align-${props.attributes.ptsAlignment || 'start'}`,
 			].filter(Boolean).join(' ');
 			return createElement(BlockListBlock, {
 				...props,
@@ -186,7 +198,6 @@
 					...props.wrapperProps,
 					className: [props.wrapperProps?.className, classes].filter(Boolean).join(' '),
 					style: { ...props.wrapperProps?.style, ...sliderStyle(props.attributes) },
-					'data-pts-image-ratio': props.attributes.ptsImageRatio,
 				},
 			});
 		}, 'withPostTemplateSliderEditorClass')

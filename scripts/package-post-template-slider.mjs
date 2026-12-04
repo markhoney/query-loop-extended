@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 
 const rootDir = process.cwd();
 const pluginSlug = 'post-template-slider';
-const sourceDir = path.join(rootDir, pluginSlug);
+const sourceDir = path.join(rootDir, 'plugins', pluginSlug);
 const distDir = path.join(rootDir, 'dist');
 const stageDir = path.join(distDir, pluginSlug);
 const zipPath = path.join(distDir, `${pluginSlug}.zip`);

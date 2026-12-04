@@ -1,12 +1,11 @@
 .pts-slider {
-	--pts-gap: 24px;
-	--pts-slide-width: calc(33.333333% - 16px);
-	--pts-slide-width-tablet: calc(50% - 12px);
+	--pts-slide-width: calc((100% - var(--wp--style--block-gap, 24px) - var(--wp--style--block-gap, 24px)) / 3);
+	--pts-slide-width-tablet: calc((100% - var(--wp--style--block-gap, 24px)) / 2);
 	--pts-slide-width-mobile: 100%;
 	display: grid;
 	grid-auto-columns: var(--pts-slide-width);
 	grid-auto-flow: column;
-	gap: var(--pts-gap);
+	gap: var(--wp--style--block-gap, 24px);
 	overflow-x: auto;
 	overscroll-behavior-inline: contain;
 	padding: 0;
@@ -28,42 +27,8 @@
 	height: 100%;
 }
 
-.pts-slider--align-center > * {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
-}
-
-.pts-slider--align-end > * {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	text-align: right;
-}
-
 .pts-slider-wrapper {
 	position: relative;
-}
-
-.pts-slider[data-pts-image-ratio="3-2"] .wp-block-post-featured-image img {
-	aspect-ratio: 3 / 2;
-	object-fit: cover;
-}
-
-.pts-slider[data-pts-image-ratio="4-3"] .wp-block-post-featured-image img {
-	aspect-ratio: 4 / 3;
-	object-fit: cover;
-}
-
-.pts-slider[data-pts-image-ratio="16-9"] .wp-block-post-featured-image img {
-	aspect-ratio: 16 / 9;
-	object-fit: cover;
-}
-
-.pts-slider[data-pts-image-ratio="1-1"] .wp-block-post-featured-image img {
-	aspect-ratio: 1;
-	object-fit: cover;
 }
 
 .pts-slider-nav {
@@ -81,7 +46,7 @@
 	place-items: center;
 	border: 1px solid currentColor;
 	color: inherit;
-	background: var(--wp--preset--color--base, #fff);
+	background: transparent;
 	cursor: pointer;
 }
 
