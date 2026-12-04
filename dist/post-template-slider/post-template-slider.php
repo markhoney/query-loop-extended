@@ -190,12 +190,12 @@ add_action( 'init', 'pts_register_assets' );
 function pts_enqueue_editor_assets() {
 	$base_url   = plugin_dir_url( __FILE__ );
 	$base_path  = plugin_dir_path( __FILE__ );
-	$editor_file = $base_path . 'editor.js';
+	$editor_file = $base_path . 'post-template-slider-editor.js';
 
 	wp_enqueue_style( 'post-template-slider' );
 	wp_enqueue_script(
 		'post-template-slider-editor',
-		$base_url . 'editor.js',
+		$base_url . 'post-template-slider-editor.js',
 		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-compose', 'wp-data', 'wp-element', 'wp-hooks', 'wp-i18n' ),
 		(string) filemtime( $editor_file ),
 		true

@@ -12,7 +12,7 @@ Extends the Query Loop block with extra filtering and ordering controls.
 
 == Description ==
 
-Query Loop Extended adds a custom variation of the core Query Loop block so you can build related-content and contextual post lists directly in the editor.
+Query Loop Extended adds advanced filtering and sorting controls to the core Query Loop block so you can build related-content and contextual post lists directly in the editor.
 
 Features:
 
@@ -35,7 +35,8 @@ Architecture notes:
 
 1. Upload the plugin files to `/wp-content/plugins/query-loop-extended/`.
 2. Activate the plugin through the **Plugins** screen in WordPress.
-3. Insert **Query Loop Extended** in the block editor.
+3. Insert a native **Query Loop** block and enable **Query Loop Extended** in the block sidebar.
+4. (Optional) Insert **Query Loop Extended** from the inserter as a preconfigured variation.
 
 == Frequently Asked Questions ==
 

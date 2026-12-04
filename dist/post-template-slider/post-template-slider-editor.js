@@ -1,8 +1,8 @@
 (() => {
 	const { addFilter } = wp.hooks;
 	const { createElement, Fragment } = wp.element;
-	const { InspectorControls } = wp.blockEditor;
-	const { PanelBody, RangeControl, SelectControl, ToggleControl } = wp.components;
+	const { BlockControls, InspectorControls } = wp.blockEditor;
+	const { PanelBody, RangeControl, SelectControl, ToggleControl, ToolbarButton, ToolbarGroup } = wp.components;
 	const { createHigherOrderComponent } = wp.compose;
 	const { __ } = wp.i18n;
 
@@ -22,6 +22,19 @@
 		ptsPauseOnHover: { type: 'boolean', default: true },
 		ptsSpeed: { type: 'number', default: 400 },
 		ptsDraggable: { type: 'boolean', default: true },
+	};
+
+	const sliderStyle = (attributes) => {
+		const gap = 'var(--wp--style--block-gap, 24px)';
+		const width = (count) => {
+			const gaps = Array.from({ length: Math.max(0, count - 1) }, () => gap);
+			return count === 1 ? '100%' : `calc((100% - ${gaps.join(' - ')}) / ${count})`;
+		};
+		return {
+			'--pts-slide-width': width(Number(attributes.ptsSlides ?? 3)),
+			'--pts-slide-width-tablet': width(Number(attributes.ptsSlidesTablet ?? 2)),
+			'--pts-slide-width-mobile': width(Number(attributes.ptsSlidesMobile ?? 1)),
+		};
 	};
 
 	if (wp?.blocks?.registerBlockVariation) {
@@ -52,24 +65,14 @@
 		});
 	}
 
-	const sliderStyle = (attributes) => {
-		const gap = 'var(--wp--style--block-gap, 24px)';
-		const width = (count) => {
-			const gaps = Array.from({ length: Math.max(0, count - 1) }, () => gap);
-			return count === 1 ? '100%' : `calc((100% - ${gaps.join(' - ')}) / ${count})`;
-		};
-		return {
-			'--pts-slide-width': width(Number(attributes.ptsSlides ?? 3)),
-			'--pts-slide-width-tablet': width(Number(attributes.ptsSlidesTablet ?? 2)),
-			'--pts-slide-width-mobile': width(Number(attributes.ptsSlidesMobile ?? 1)),
-		};
-	};
-
 	addFilter(
 		'blocks.registerBlockType',
 		'post-template-slider/attributes',
-		(settings, name) => name === 'core/post-template'
-			? {
+		(settings, name) => {
+			if (name !== 'core/post-template') {
+				return settings;
+			}
+			return {
 				...settings,
 				attributes: { ...settings.attributes, ...defaults },
 				supports: {
@@ -111,8 +114,8 @@
 						textTransform: true,
 					},
 				},
-			}
-			: settings
+			};
+		}
 	);
 
 	addFilter(
@@ -134,13 +137,23 @@
 
 			return createElement(Fragment, null,
 				createElement(BlockEdit, props),
+				createElement(BlockControls, null,
+					createElement(ToolbarGroup, null,
+						createElement(ToolbarButton, {
+							icon: 'images-alt2',
+							label: __('Slider view', 'post-template-slider'),
+							showTooltip: true,
+							isPressed: !!attributes.ptsSlider,
+							onClick: () => set('ptsSlider', !attributes.ptsSlider),
+						})
+					)
+				),
 				createElement(InspectorControls, null,
-					createElement(PanelBody, {
+					attributes.ptsSlider && createElement(PanelBody, {
 						title: __('Post Slider', 'post-template-slider'),
 						initialOpen: false,
 					},
-						toggle('ptsSlider', __('Enable slider', 'post-template-slider'), __('Displays the Post Template items as a responsive carousel.', 'post-template-slider')),
-						attributes.ptsSlider && createElement(Fragment, null,
+						createElement(Fragment, null,
 							createElement(RangeControl, {
 								label: __('Slides on desktop', 'post-template-slider'),
 								min: 1, max: 6, value: attributes.ptsSlides,
@@ -156,7 +169,7 @@
 								min: 1, max: 6, value: attributes.ptsSlidesMobile,
 								onChange: (value) => set('ptsSlidesMobile', value),
 							}),
-							toggle('ptsEqualHeight', __('Equal slide heights', 'post-template-slider')),
+							toggle('ptsEqualHeight', __('Equal slide heights', 'post-template-slider'))
 						)
 					),
 					attributes.ptsSlider && createElement(PanelBody, {
@@ -216,8 +229,8 @@
 				return createElement(BlockListBlock, props);
 			}
 			const classes = [
-				'pts-slider',
 				'pts-slider--editor',
+				'pts-slider',
 				props.attributes.ptsEqualHeight ? 'pts-slider--equal-height' : 'pts-slider--natural-height',
 			].filter(Boolean).join(' ');
 			return createElement(BlockListBlock, {
@@ -232,4 +245,3 @@
 		}, 'withPostTemplateSliderEditorClass')
 	);
 })();
-

@@ -2,6 +2,27 @@
 
 	const namespace = 'honeychurch/query-loop-extended';
 	const { __ } = wp.i18n;
+	const customQueryKeys = ['filter_groups', 'order_rules'];
+
+	wp.hooks.addFilter(
+		'blocks.registerBlockType',
+		'query-loop-extended/attributes',
+		(settings, name) => {
+			if (name !== 'core/query') {
+				return settings;
+			}
+			return {
+				...settings,
+				attributes: {
+					...settings.attributes,
+					qleEnabled: {
+						type: 'boolean',
+						default: false,
+					},
+				},
+			};
+		}
+	);
 
 	wp.blocks.registerBlockVariation('core/query', {
 		name: namespace,
@@ -19,6 +40,7 @@
 		],
 		attributes: {
 			namespace,
+			qleEnabled: true,
 			query: {
 				perPage: 3,
 				pages: 0,
@@ -82,10 +104,47 @@
 	});
 
 	const customQueryControls = (BlockEdit) => (props) => {
-		if (props.attributes.namespace !== namespace) return wp.element.createElement(BlockEdit, {key: "edit", ...props});
+		if (props.name !== 'core/query') return wp.element.createElement(BlockEdit, {key: "edit", ...props});
+		const isEnabled = props.attributes.namespace === namespace || props.attributes.qleEnabled === true;
+		const blockQuery = props.attributes.query || {};
+		const disableQle = () => {
+			const nextQuery = {...(props.attributes.query || {})};
+			customQueryKeys.forEach((key) => delete nextQuery[key]);
+			props.setAttributes({
+				qleEnabled: false,
+				namespace: props.attributes.namespace === namespace ? undefined : props.attributes.namespace,
+				query: nextQuery,
+			});
+		};
+		const enableQle = () => {
+			const nextQuery = {...(props.attributes.query || {})};
+			customQueryKeys.forEach((key) => {
+				if (!Array.isArray(nextQuery[key])) {
+					nextQuery[key] = [];
+				}
+			});
+			props.setAttributes({
+				qleEnabled: true,
+				query: nextQuery,
+			});
+		};
+		if (!isEnabled) {
+			return wp.element.createElement(wp.element.Fragment, {}, [
+				wp.element.createElement(BlockEdit, {key: "edit", ...props}),
+				wp.element.createElement(wp.blockEditor.InspectorControls, {key: "qle-toggle-panel"}, [
+					wp.element.createElement(wp.components.PanelBody, {title: __( 'Query Loop Extended', 'query-loop-extended' ), initialOpen: false}, [
+						wp.element.createElement(wp.components.ToggleControl, {
+							label: __( 'Enable Query Loop Extended', 'query-loop-extended' ),
+							checked: false,
+							onChange: (value) => value ? enableQle() : disableQle(),
+							help: __( 'Enable advanced filtering and sorting controls on this Query Loop block.', 'query-loop-extended' ),
+						}),
+					]),
+				]),
+			]);
+		}
 		const editorStore = wp.data && wp.data.select ? wp.data.select('core/editor') : null;
 		const currentPostId = editorStore && editorStore.getCurrentPostId ? editorStore.getCurrentPostId() : null;
-		const blockQuery = props.attributes.query || {};
 		const validOrderBys = ['menu_order', 'title', 'date', 'modified', 'author', 'rand', 'comment_count', 'tags', 'views', 'title_length', 'content_length'];
 		const authorUsers = wp.data && wp.data.useSelect
 			? wp.data.useSelect((select) => {
@@ -186,7 +245,13 @@
 		return wp.element.createElement(wp.element.Fragment, {}, [
 			wp.element.createElement(BlockEdit, {key: "edit", ...props}),
 			wp.element.createElement(wp.blockEditor.InspectorControls, {}, [
-				wp.element.createElement(wp.components.PanelBody, {title: __( 'Filters', 'query-loop-extended' ), initialOpen: true}, [
+				wp.element.createElement(wp.components.PanelBody, {title: __( 'Query Loop Extended', 'query-loop-extended' ), initialOpen: false}, [
+					wp.element.createElement(wp.components.ToggleControl, {
+						label: __( 'Enable Query Loop Extended', 'query-loop-extended' ),
+						checked: true,
+						onChange: (value) => value ? enableQle() : disableQle(),
+					}),
+					wp.element.createElement('h3', {style: {marginTop: '16px', marginBottom: '8px'}}, __( 'Filters', 'query-loop-extended' )),
 					wp.element.createElement(wp.components.Button, {
 						variant: 'secondary',
 						onClick: addFilterGroup,
@@ -444,9 +509,7 @@
 						}, __( 'Remove Filter', 'query-loop-extended' )),
 						])),
 					])),
-				]),
-
-				wp.element.createElement(wp.components.PanelBody, {title: __( 'Sort', 'query-loop-extended' ), initialOpen: true}, [
+					wp.element.createElement('h3', {style: {marginTop: '16px', marginBottom: '8px'}}, __( 'Sort', 'query-loop-extended' )),
 					wp.element.createElement(wp.components.Button, {
 						variant: 'secondary',
 						onClick: () => setQuery({order_rules: [...orderRules, {by: '', dir: 'desc'}]}),
@@ -518,6 +581,6 @@
 	};
 
 
-	wp.hooks.addFilter('editor.BlockEdit', 'core/query', customQueryControls);
+	wp.hooks.addFilter('editor.BlockEdit', 'query-loop-extended/editor-controls', customQueryControls);
 
 })();

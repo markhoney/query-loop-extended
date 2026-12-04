@@ -1,8 +1,8 @@
 (() => {
 	const { addFilter } = wp.hooks;
 	const { createElement, Fragment } = wp.element;
-	const { InspectorControls } = wp.blockEditor;
-	const { PanelBody, RangeControl, SelectControl, ToggleControl } = wp.components;
+	const { BlockControls, InspectorControls } = wp.blockEditor;
+	const { PanelBody, RangeControl, SelectControl, ToggleControl, ToolbarButton, ToolbarGroup } = wp.components;
 	const { createHigherOrderComponent } = wp.compose;
 	const { __ } = wp.i18n;
 
@@ -37,11 +37,42 @@
 		};
 	};
 
+	if (wp?.blocks?.registerBlockVariation) {
+		wp.blocks.registerBlockVariation('core/post-template', {
+			name: 'post-template-slider',
+			title: __('Post Template Slider', 'post-template-slider'),
+			description: __('A Post Template preconfigured with slider behavior.', 'post-template-slider'),
+			icon: 'images-alt2',
+			scope: ['inserter'],
+			isActive: ['ptsSlider'],
+			attributes: {
+				ptsSlider: true,
+				ptsSlides: 3,
+				ptsSlidesTablet: 2,
+				ptsSlidesMobile: 1,
+				ptsEqualHeight: true,
+				ptsArrows: true,
+				ptsArrowPosition: 'sides',
+				ptsArrowStyle: 'round',
+				ptsDots: true,
+				ptsLoop: true,
+				ptsAutoplay: false,
+				ptsAutoplayDelay: 5000,
+				ptsPauseOnHover: true,
+				ptsSpeed: 400,
+				ptsDraggable: true,
+			},
+		});
+	}
+
 	addFilter(
 		'blocks.registerBlockType',
 		'post-template-slider/attributes',
-		(settings, name) => name === 'core/post-template'
-			? {
+		(settings, name) => {
+			if (name !== 'core/post-template') {
+				return settings;
+			}
+			return {
 				...settings,
 				attributes: { ...settings.attributes, ...defaults },
 				supports: {
@@ -83,8 +114,8 @@
 						textTransform: true,
 					},
 				},
-			}
-			: settings
+			};
+		}
 	);
 
 	addFilter(
@@ -106,13 +137,23 @@
 
 			return createElement(Fragment, null,
 				createElement(BlockEdit, props),
+				createElement(BlockControls, null,
+					createElement(ToolbarGroup, null,
+						createElement(ToolbarButton, {
+							icon: 'images-alt2',
+							label: __('Slider view', 'post-template-slider'),
+							showTooltip: true,
+							isPressed: !!attributes.ptsSlider,
+							onClick: () => set('ptsSlider', !attributes.ptsSlider),
+						})
+					)
+				),
 				createElement(InspectorControls, null,
-					createElement(PanelBody, {
+					attributes.ptsSlider && createElement(PanelBody, {
 						title: __('Post Slider', 'post-template-slider'),
 						initialOpen: false,
 					},
-						toggle('ptsSlider', __('Enable slider', 'post-template-slider'), __('Displays the Post Template items as a responsive carousel.', 'post-template-slider')),
-						attributes.ptsSlider && createElement(Fragment, null,
+						createElement(Fragment, null,
 							createElement(RangeControl, {
 								label: __('Slides on desktop', 'post-template-slider'),
 								min: 1, max: 6, value: attributes.ptsSlides,
@@ -128,7 +169,7 @@
 								min: 1, max: 6, value: attributes.ptsSlidesMobile,
 								onChange: (value) => set('ptsSlidesMobile', value),
 							}),
-							toggle('ptsEqualHeight', __('Equal slide heights', 'post-template-slider')),
+							toggle('ptsEqualHeight', __('Equal slide heights', 'post-template-slider'))
 						)
 					),
 					attributes.ptsSlider && createElement(PanelBody, {
@@ -188,8 +229,8 @@
 				return createElement(BlockListBlock, props);
 			}
 			const classes = [
-				'pts-slider',
 				'pts-slider--editor',
+				'pts-slider',
 				props.attributes.ptsEqualHeight ? 'pts-slider--equal-height' : 'pts-slider--natural-height',
 			].filter(Boolean).join(' ');
 			return createElement(BlockListBlock, {
@@ -198,9 +239,9 @@
 					...props.wrapperProps,
 					className: [props.wrapperProps?.className, classes].filter(Boolean).join(' '),
 					style: { ...props.wrapperProps?.style, ...sliderStyle(props.attributes) },
+					'data-pts-slider': 'true',
 				},
 			});
 		}, 'withPostTemplateSliderEditorClass')
 	);
 })();
-

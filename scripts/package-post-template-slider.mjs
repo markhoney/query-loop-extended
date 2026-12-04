@@ -10,7 +10,7 @@ const sourceDir = path.join(rootDir, 'plugins', pluginSlug);
 const distDir = path.join(rootDir, 'dist');
 const stageDir = path.join(distDir, pluginSlug);
 const zipPath = path.join(distDir, `${pluginSlug}.zip`);
-const files = ['post-template-slider.php', 'post-template-slider.css', 'post-template-slider.js', 'editor.js', 'readme.txt'];
+const files = ['post-template-slider.php', 'post-template-slider.css', 'post-template-slider.js', 'post-template-slider-editor.js', 'readme.txt'];
 
 for (const file of files) {
 	await fs.access(path.join(sourceDir, file));
