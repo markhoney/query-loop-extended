@@ -21,6 +21,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 define( 'QLE_NAMESPACE', 'honeychurch/query-loop-extended' );
 
 /**
+ * Load plugin translations.
+ *
+ * @return void
+ */
+function qle_load_textdomain() {
+	load_plugin_textdomain( 'query-loop-extended', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
+}
+add_action( 'plugins_loaded', 'qle_load_textdomain' );
+
+/**
  * Get a query value from either an array or query-like object.
  *
  * @param array|object $query Query args.
@@ -872,10 +882,14 @@ function qle_enqueue_block_editor_assets() {
 	wp_enqueue_script(
 		'query-loop-extended',
 		plugins_url( 'query-loop-extended.js', __FILE__ ),
-		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-hooks', 'wp-data', 'wp-core-data' ),
+		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-hooks', 'wp-data', 'wp-core-data', 'wp-i18n' ),
 		$script_version,
 		true
 	);
+
+	if ( function_exists( 'wp_set_script_translations' ) ) {
+		wp_set_script_translations( 'query-loop-extended', 'query-loop-extended' );
+	}
 }
 add_action( 'enqueue_block_editor_assets', 'qle_enqueue_block_editor_assets' );
 
@@ -884,7 +898,7 @@ add_action( 'enqueue_block_editor_assets', 'qle_enqueue_block_editor_assets' );
  *
  * @return void
  */
-function count_post_views() {
+function qle_count_post_views() {
 	if ( ! is_single() || is_user_logged_in() ) {
 		return;
 	}
@@ -902,4 +916,4 @@ function count_post_views() {
 
 	update_post_meta( $post->ID, 'views_count', (int) $views + 1 );
 }
-add_action( 'wp', 'count_post_views' );
+add_action( 'wp', 'qle_count_post_views' );

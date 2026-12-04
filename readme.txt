@@ -1,8 +1,8 @@
 === Query Loop Extended ===
-Contributors: honeychurch
+Contributors: Mark Honeychurch
 Tags: blocks, query loop, gutenberg, related posts
 Requires at least: 5.8
-Tested up to: 6.7
+Tested up to: 7.1.5
 Requires PHP: 7.4
 Stable tag: 1.0
 License: GPLv2 or later
@@ -47,7 +47,13 @@ No. This plugin extends the block editor Query Loop block.
 
 Yes. The REST query filter is registered for all public post types.
 
-== WP Studio Quick Sync/Seed ==
+== Screenshots ==
+
+1. Filter groups panel with mixed rule types.
+2. Sort rules panel with drag/drop ordering.
+3. Frontend Query Loop result using grouped filters and multi-sort.
+
+== Development / WP Studio Quick Sync ==
 
 Create a local `.env` with:
 
@@ -81,6 +87,10 @@ CLI flags still override `.env` if needed, for example:
 If seeding feels slow, you can skip simulated view hits:
 
 `node scripts/seed-test-content.mjs --skipViewHits=true`
+
+Create a distributable plugin zip:
+
+`node scripts/package-plugin.mjs`
 
 == Changelog ==
 
