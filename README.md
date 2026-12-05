@@ -11,7 +11,7 @@ This repository contains two WordPress plugins, each in its own plugin folder.
 - `scripts/`  
   Local development, sync, seeding, verification and packaging helpers.
 - `dist/`  
-  Generated zip artifacts and staged plugin contents.
+  Generated zip artifacts.
 
 ## Plugin packaging
 

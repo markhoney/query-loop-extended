@@ -8,7 +8,6 @@ const rootDir = process.cwd();
 const pluginSlug = 'post-template-slider';
 const sourceDir = path.join(rootDir, 'plugins', pluginSlug);
 const distDir = path.join(rootDir, 'dist');
-const stageDir = path.join(distDir, pluginSlug);
 const zipPath = path.join(distDir, `${pluginSlug}.zip`);
 const files = ['post-template-slider.php', 'post-template-slider.css', 'post-template-slider.js', 'post-template-slider-editor.js', 'readme.txt'];
 
@@ -16,25 +15,25 @@ for (const file of files) {
 	await fs.access(path.join(sourceDir, file));
 }
 
-await fs.rm(stageDir, { recursive: true, force: true });
-await fs.mkdir(stageDir, { recursive: true });
+await fs.rm(path.join(distDir, pluginSlug), { recursive: true, force: true });
+await fs.mkdir(distDir, { recursive: true });
 await fs.rm(zipPath, { force: true });
-
-for (const file of files) {
-	await fs.copyFile(path.join(sourceDir, file), path.join(stageDir, file));
-}
 
 if (process.platform !== 'win32') {
 	throw new Error('Packaging is currently supported on Windows only. Run this script on Windows.');
 }
 
-const quotedStage = stageDir.replace(/'/g, "''");
+const quotedSource = sourceDir.replace(/'/g, "''");
 const quotedZip = zipPath.replace(/'/g, "''");
+const quotedFiles = files.map((file) => `'${file.replace(/'/g, "''")}'`).join(', ');
 const zipScript = [
-	`$stageDir = '${quotedStage}'`,
+	`$sourceDir = '${quotedSource}'`,
 	`$zipPath = '${quotedZip}'`,
+	`$files = @(${quotedFiles})`,
+	'Add-Type -AssemblyName System.IO.Compression',
 	'Add-Type -AssemblyName System.IO.Compression.FileSystem',
-	'[System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)',
+	'$archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)',
+	'try { foreach ($file in $files) { $entryName = $file.Replace("\\", "/"); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $sourceDir $file), $entryName, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $archive.Dispose() }',
 ].join('; ');
 const result = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', zipScript], { stdio: 'inherit' });
 if (result.status !== 0) {

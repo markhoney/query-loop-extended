@@ -28,28 +28,23 @@ for (const relativePath of pluginFiles) {
 }
 
 const distDir = path.join(rootDir, 'dist');
-const stageDir = path.join(distDir, pluginSlug);
 const zipPath = path.join(distDir, `${pluginSlug}.zip`);
 
-await fs.rm(stageDir, { recursive: true, force: true });
-await fs.mkdir(stageDir, { recursive: true });
+await fs.rm(path.join(distDir, pluginSlug), { recursive: true, force: true });
+await fs.mkdir(distDir, { recursive: true });
 await fs.rm(zipPath, { force: true });
 
-for (const relativePath of pluginFiles) {
-	const sourcePath = path.join(pluginSourceDir, relativePath);
-	const targetPath = path.join(stageDir, relativePath);
-	await fs.mkdir(path.dirname(targetPath), { recursive: true });
-	await fs.copyFile(sourcePath, targetPath);
-}
-
 const quotedZipPath = zipPath.replace(/'/g, "''");
-const quotedStageDir = stageDir.replace(/'/g, "''");
+const quotedSourceDir = pluginSourceDir.replace(/'/g, "''");
+const quotedFiles = pluginFiles.map((file) => `'${file.replace(/'/g, "''")}'`).join(', ');
 const zipScript = [
-	`$stageDir = '${quotedStageDir}'`,
+	`$sourceDir = '${quotedSourceDir}'`,
 	`$zipPath = '${quotedZipPath}'`,
+	`$files = @(${quotedFiles})`,
+	'Add-Type -AssemblyName System.IO.Compression',
 	'Add-Type -AssemblyName System.IO.Compression.FileSystem',
-	'if (Test-Path $zipPath) { Remove-Item $zipPath -Force }',
-	'[System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)',
+	'$archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)',
+	'try { foreach ($file in $files) { $entryName = $file.Replace("\\", "/"); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $sourceDir $file), $entryName, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $archive.Dispose() }',
 ].join('; ');
 
 const runner =
