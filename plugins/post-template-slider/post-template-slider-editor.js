@@ -1,6 +1,6 @@
 (() => {
 	const { addFilter } = wp.hooks;
-	const { createElement, Fragment } = wp.element;
+	const { createElement, Fragment, useEffect } = wp.element;
 	const { BlockControls, InspectorControls } = wp.blockEditor;
 	const { PanelBody, RangeControl, SelectControl, ToggleControl, ToolbarButton, ToolbarGroup } = wp.components;
 	const { createHigherOrderComponent } = wp.compose;
@@ -35,6 +35,27 @@
 			'--pts-slide-width-tablet': width(Number(attributes.ptsSlidesTablet ?? 2)),
 			'--pts-slide-width-mobile': width(Number(attributes.ptsSlidesMobile ?? 1)),
 		};
+	};
+
+	const ensureEditorRuntime = () => {
+		const iframe = document.querySelector('iframe[name="editor-canvas"]');
+		const doc = iframe?.contentDocument;
+		if (!doc) {
+			return false;
+		}
+		if (doc.getElementById('pts-runtime-exec')) {
+			return true;
+		}
+		const source = doc.querySelector('script[src*="post-template-slider.js"]')?.getAttribute('src');
+		if (!source) {
+			return false;
+		}
+		const runtime = doc.createElement('script');
+		runtime.id = 'pts-runtime-exec';
+		runtime.src = source;
+		runtime.defer = true;
+		doc.body.appendChild(runtime);
+		return true;
 	};
 
 	if (wp?.blocks?.registerBlockVariation) {
@@ -134,6 +155,26 @@
 				checked: attributes[attribute],
 				onChange: (value) => set(attribute, value),
 			});
+			useEffect(() => {
+				if (!attributes.ptsSlider) {
+					return undefined;
+				}
+				let attempts = 0;
+				let timer = null;
+				const tryInject = () => {
+					if (ensureEditorRuntime() || attempts >= 20) {
+						return;
+					}
+					attempts += 1;
+					timer = window.setTimeout(tryInject, 250);
+				};
+				tryInject();
+				return () => {
+					if (timer) {
+						window.clearTimeout(timer);
+					}
+				};
+			}, [attributes.ptsSlider]);
 
 			return createElement(Fragment, null,
 				createElement(BlockEdit, props),
@@ -232,6 +273,7 @@
 				'pts-slider--editor',
 				'pts-slider',
 				props.attributes.ptsEqualHeight ? 'pts-slider--equal-height' : 'pts-slider--natural-height',
+				`pts-slider--arrows-${props.attributes.ptsArrowPosition || 'sides'}`,
 			].filter(Boolean).join(' ');
 			return createElement(BlockListBlock, {
 				...props,
@@ -240,6 +282,16 @@
 					className: [props.wrapperProps?.className, classes].filter(Boolean).join(' '),
 					style: { ...props.wrapperProps?.style, ...sliderStyle(props.attributes) },
 					'data-pts-slider': 'true',
+					'data-pts-arrows': props.attributes.ptsArrows ? 'true' : 'false',
+					'data-pts-dots': props.attributes.ptsDots ? 'true' : 'false',
+					'data-pts-loop': props.attributes.ptsLoop ? 'true' : 'false',
+					'data-pts-arrow-style': props.attributes.ptsArrowStyle || 'round',
+					'data-pts-arrow-position': props.attributes.ptsArrowPosition || 'sides',
+					'data-pts-autoplay': props.attributes.ptsAutoplay ? 'true' : 'false',
+					'data-pts-delay': String(props.attributes.ptsAutoplayDelay ?? 5000),
+					'data-pts-pause-hover': props.attributes.ptsPauseOnHover ? 'true' : 'false',
+					'data-pts-speed': String(props.attributes.ptsSpeed ?? 400),
+					'data-pts-draggable': props.attributes.ptsDraggable ? 'true' : 'false',
 				},
 			});
 		}, 'withPostTemplateSliderEditorClass')

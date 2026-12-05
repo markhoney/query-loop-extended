@@ -200,14 +200,38 @@ function buildCombinedPreviewContent() {
 		ptsDraggable: true,
 	};
 
+	const sliderSection = (title, description, attrs = {}) => [
+		`<!-- wp:heading {"level":3} --><h3>${title}</h3><!-- /wp:heading -->`,
+		`<!-- wp:paragraph --><p>${description}</p><!-- /wp:paragraph -->`,
+		queryBlock(sliderQueryAttrs, { ...sliderPostTemplateAttrs, ...attrs }),
+	].join('\n\n');
+
 	return [
 		'<!-- wp:heading {"level":2} --><h2>Query Loop Extended Preview</h2><!-- /wp:heading -->',
 		'<!-- wp:paragraph --><p>Uses Query Loop Extended toggle with keyword filtering and view-based sorting.</p><!-- /wp:paragraph -->',
 		queryBlock(qleQueryAttrs),
 		'<!-- wp:separator -->\n<hr class="wp-block-separator has-alpha-channel-opacity"/>\n<!-- /wp:separator -->',
 		'<!-- wp:heading {"level":2} --><h2>Post Template Slider Preview</h2><!-- /wp:heading -->',
-		'<!-- wp:paragraph --><p>Uses native Query Loop with Post Template Slider enabled on the post template block.</p><!-- /wp:paragraph -->',
-		queryBlock(sliderQueryAttrs, sliderPostTemplateAttrs),
+		'<!-- wp:paragraph --><p>Multiple slider configurations to verify navigation, dots, motion, and drag behavior.</p><!-- /wp:paragraph -->',
+		sliderSection(
+			'Default slider',
+			'Slides: 3 desktop / 2 tablet / 1 mobile, arrows + dots, side arrow layout.',
+		),
+		sliderSection(
+			'Below arrows + square',
+			'Arrows below, square buttons, loop disabled.',
+			{ ptsArrowPosition: 'below', ptsArrowStyle: 'square', ptsLoop: false },
+		),
+		sliderSection(
+			'Dots only',
+			'No arrows, dots enabled, draggable disabled.',
+			{ ptsArrows: false, ptsDots: true, ptsDraggable: false },
+		),
+		sliderSection(
+			'Autoplay only',
+			'No arrows or dots, autoplay every 2500ms.',
+			{ ptsArrows: false, ptsDots: false, ptsAutoplay: true, ptsAutoplayDelay: 2500 },
+		),
 	].join('\n\n');
 }
 

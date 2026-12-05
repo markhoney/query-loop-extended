@@ -192,7 +192,6 @@ function pts_enqueue_editor_assets() {
 	$base_path  = plugin_dir_path( __FILE__ );
 	$editor_file = $base_path . 'post-template-slider-editor.js';
 
-	wp_enqueue_style( 'post-template-slider' );
 	wp_enqueue_script(
 		'post-template-slider-editor',
 		$base_url . 'post-template-slider-editor.js',
@@ -206,4 +205,19 @@ function pts_enqueue_editor_assets() {
 	}
 }
 add_action( 'enqueue_block_editor_assets', 'pts_enqueue_editor_assets' );
+
+/**
+ * Enqueue slider runtime and styles inside the block editor iframe.
+ *
+ * @return void
+ */
+function pts_enqueue_editor_canvas_assets() {
+	if ( ! is_admin() ) {
+		return;
+	}
+
+	wp_enqueue_style( 'post-template-slider' );
+	wp_enqueue_script( 'post-template-slider' );
+}
+add_action( 'enqueue_block_assets', 'pts_enqueue_editor_canvas_assets' );
 

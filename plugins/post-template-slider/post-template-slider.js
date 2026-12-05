@@ -22,6 +22,7 @@
 		const dots = document.createElement('div');
 		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 		let current = 0;
+		let positions = [];
 		let timer = null;
 		let dragStartX = 0;
 		let dragStartScroll = 0;
@@ -43,25 +44,58 @@
 		slider.parentNode.insertBefore(wrapper, slider);
 		wrapper.appendChild(slider);
 
-		const maxIndex = () => {
-			const maxScroll = Math.max(0, slider.scrollWidth - slider.clientWidth);
-			return slides.reduce((closest, slide, index) => {
-				const distance = Math.abs(slide.offsetLeft - slider.offsetLeft - maxScroll);
-				return distance < closest.distance ? { index, distance } : closest;
-			}, { index: 0, distance: Infinity }).index;
+		const getMaxScroll = () => Math.max(0, slider.scrollWidth - slider.clientWidth);
+		const clampOffset = (offset) => Math.max(0, Math.min(getMaxScroll(), offset));
+		const getPositions = () => {
+			const candidates = [
+				0,
+				getMaxScroll(),
+				...slides.map((slide) => clampOffset(slide.offsetLeft - slider.offsetLeft)),
+			].sort((a, b) => a - b);
+			const unique = [];
+			for (const offset of candidates) {
+				if (!unique.length || Math.abs(offset - unique[unique.length - 1]) > 1) {
+					unique.push(offset);
+				}
+			}
+			return unique;
 		};
-
+		const lastIndex = () => Math.max(0, positions.length - 1);
 		const nearestIndex = () => {
-			return slides.reduce((nearest, slide, index) => {
-				const distance = Math.abs(slide.offsetLeft - slider.offsetLeft - slider.scrollLeft);
+			return positions.reduce((nearest, offset, index) => {
+				const distance = Math.abs(offset - slider.scrollLeft);
 				return distance < nearest.distance ? { index, distance } : nearest;
 			}, { index: 0, distance: Infinity }).index;
 		};
-
+		const updateButtons = () => {
+			if (slider.dataset.ptsLoop === 'true') {
+				previous.disabled = false;
+				next.disabled = false;
+				return;
+			}
+			previous.disabled = current <= 0;
+			next.disabled = current >= lastIndex();
+		};
 		const update = () => {
 			current = nearestIndex();
 			dots.querySelectorAll('button').forEach((dot, index) => {
 				dot.setAttribute('aria-current', index === current ? 'true' : 'false');
+			});
+			updateButtons();
+		};
+		const renderDots = () => {
+			dots.textContent = '';
+			if (slider.dataset.ptsDots !== 'true' || positions.length <= 1) {
+				return;
+			}
+			positions.forEach((offset, index) => {
+				const dot = button(
+					'pts-slider-dot',
+					(settings.slide || 'Go to slide %d').replace('%d', String(index + 1)),
+					''
+				);
+				dot.addEventListener('click', () => animateTo(offset));
+				dots.appendChild(dot);
 			});
 		};
 
@@ -98,7 +132,7 @@
 
 		const goTo = (requestedIndex) => {
 			const loop = slider.dataset.ptsLoop === 'true';
-			const last = maxIndex();
+			const last = lastIndex();
 			let index = requestedIndex;
 			if (loop) {
 				index = index < 0 ? last : index % (last + 1);
@@ -106,7 +140,7 @@
 				index = Math.max(0, Math.min(last, index));
 			}
 			current = index;
-			animateTo(slides[index].offsetLeft - slider.offsetLeft);
+			animateTo(positions[index] ?? 0);
 		};
 
 		const previous = button(
@@ -121,25 +155,15 @@
 		);
 		previous.addEventListener('click', () => goTo(current - 1));
 		next.addEventListener('click', () => goTo(current + 1));
+		positions = getPositions();
+		renderDots();
 
-		if (slider.dataset.ptsArrows === 'true') {
+		if (positions.length > 1 && slider.dataset.ptsArrows === 'true') {
 			nav.appendChild(previous);
 			nav.appendChild(dots);
 			nav.appendChild(next);
-		} else if (slider.dataset.ptsDots === 'true') {
+		} else if (positions.length > 1 && slider.dataset.ptsDots === 'true') {
 			nav.appendChild(dots);
-		}
-
-		if (slider.dataset.ptsDots === 'true') {
-			slides.forEach((slide, index) => {
-				const dot = button(
-					'pts-slider-dot',
-					(settings.slide || 'Go to slide %d').replace('%d', String(index + 1)),
-					''
-				);
-				dot.addEventListener('click', () => goTo(index));
-				dots.appendChild(dot);
-			});
 		}
 		if (nav.children.length) {
 			wrapper.appendChild(nav);
@@ -221,16 +245,69 @@
 			}, true);
 		}
 
-		window.addEventListener('resize', () => window.requestAnimationFrame(update), { passive: true });
+		window.addEventListener('resize', () => window.requestAnimationFrame(() => {
+			positions = getPositions();
+			renderDots();
+			if (nav.children.length === 0 && positions.length > 1) {
+				if (slider.dataset.ptsArrows === 'true') {
+					nav.appendChild(previous);
+					nav.appendChild(dots);
+					nav.appendChild(next);
+				} else if (slider.dataset.ptsDots === 'true') {
+					nav.appendChild(dots);
+				}
+				if (!wrapper.contains(nav) && nav.children.length) {
+					wrapper.appendChild(nav);
+				}
+			}
+			update();
+		}), { passive: true });
 		update();
 		start();
 	};
 
-	const start = () => document.querySelectorAll(SELECTOR).forEach(initialize);
+	const start = (root = document) => root.querySelectorAll(SELECTOR).forEach(initialize);
+	const observe = () => {
+		if (!document.body || typeof MutationObserver === 'undefined') {
+			return;
+		}
+		const observer = new MutationObserver((mutations) => {
+			for (const mutation of mutations) {
+				if (mutation.type === 'attributes' && mutation.target instanceof Element) {
+					if (mutation.target.matches?.(SELECTOR)) {
+						initialize(mutation.target);
+					}
+					continue;
+				}
+				if (mutation.target instanceof Element && mutation.target.matches?.(SELECTOR)) {
+					initialize(mutation.target);
+				}
+				for (const node of mutation.addedNodes) {
+					if (!(node instanceof Element)) {
+						continue;
+					}
+					if (node.matches?.(SELECTOR)) {
+						initialize(node);
+					}
+					start(node);
+				}
+			}
+		});
+		observer.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['class', 'data-pts-slider'],
+		});
+	};
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', start, { once: true });
+		document.addEventListener('DOMContentLoaded', () => {
+			start();
+			observe();
+		}, { once: true });
 	} else {
 		start();
+		observe();
 	}
 })();
 
