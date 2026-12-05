@@ -149,9 +149,8 @@
 
 			const attributes = props.attributes || {};
 			const set = (key, value) => props.setAttributes({ [key]: value });
-			const toggle = (attribute, label, help = '') => createElement(ToggleControl, {
+			const toggle = (attribute, label) => createElement(ToggleControl, {
 				label,
-				help,
 				checked: attributes[attribute],
 				onChange: (value) => set(attribute, value),
 			});

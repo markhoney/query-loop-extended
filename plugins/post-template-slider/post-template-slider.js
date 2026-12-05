@@ -159,10 +159,12 @@
 		renderDots();
 
 		if (positions.length > 1 && slider.dataset.ptsArrows === 'true') {
+			nav.classList.add(`pts-slider-nav--arrows-${slider.dataset.ptsArrowPosition || 'sides'}`);
 			nav.appendChild(previous);
 			nav.appendChild(dots);
 			nav.appendChild(next);
 		} else if (positions.length > 1 && slider.dataset.ptsDots === 'true') {
+			nav.classList.remove('pts-slider-nav--arrows-sides', 'pts-slider-nav--arrows-below');
 			nav.appendChild(dots);
 		}
 		if (nav.children.length) {
@@ -250,10 +252,12 @@
 			renderDots();
 			if (nav.children.length === 0 && positions.length > 1) {
 				if (slider.dataset.ptsArrows === 'true') {
+					nav.classList.add(`pts-slider-nav--arrows-${slider.dataset.ptsArrowPosition || 'sides'}`);
 					nav.appendChild(previous);
 					nav.appendChild(dots);
 					nav.appendChild(next);
 				} else if (slider.dataset.ptsDots === 'true') {
+					nav.classList.remove('pts-slider-nav--arrows-sides', 'pts-slider-nav--arrows-below');
 					nav.appendChild(dots);
 				}
 				if (!wrapper.contains(nav) && nav.children.length) {

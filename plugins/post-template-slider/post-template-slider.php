@@ -195,7 +195,7 @@ function pts_enqueue_editor_assets() {
 	wp_enqueue_script(
 		'post-template-slider-editor',
 		$base_url . 'post-template-slider-editor.js',
-		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-compose', 'wp-data', 'wp-element', 'wp-hooks', 'wp-i18n' ),
+		array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-compose', 'wp-element', 'wp-hooks', 'wp-i18n' ),
 		(string) filemtime( $editor_file ),
 		true
 	);
